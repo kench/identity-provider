@@ -4,6 +4,8 @@ import {
   HELIOS_CONSOLE_CALLBACK_PATH,
   HELIOS_CONSOLE_ORIGINS,
   SIGN_IN_TEST_CALLBACK_URL,
+  WORKBENCH_ANDROID_CALLBACK_URL,
+  WORKBENCH_ANDROID_LOGOUT_URL,
 } from '../lib/app_clients_stack';
 import {HELIOS_CONTROL_URL} from '../lib/resource_servers_stack';
 
@@ -14,7 +16,7 @@ function synthesize(): Template {
 }
 
 describe('AppClientsStack', () => {
-  it('holds only the two clients and their managed login styles', () => {
+  it('holds only the three clients and their managed login styles', () => {
     const resources: Record<string, {Type: string}> =
       synthesize().toJSON()['Resources'];
     expect(
@@ -24,6 +26,8 @@ describe('AppClientsStack', () => {
     ).toEqual([
       'AWS::Cognito::ManagedLoginBranding',
       'AWS::Cognito::ManagedLoginBranding',
+      'AWS::Cognito::ManagedLoginBranding',
+      'AWS::Cognito::UserPoolClient',
       'AWS::Cognito::UserPoolClient',
       'AWS::Cognito::UserPoolClient',
     ]);
@@ -74,6 +78,33 @@ describe('AppClientsStack', () => {
       AccessTokenValidity: 60,
       IdTokenValidity: 60,
       RefreshTokenValidity: 24 * 60,
+    });
+  });
+
+  it('lets Workbench sign in for 30 days, reading the Control API only', () => {
+    expect(WORKBENCH_ANDROID_CALLBACK_URL).toBe(
+      'tv.kenley.workbench:/oauth2redirect',
+    );
+    expect(WORKBENCH_ANDROID_LOGOUT_URL).toBe('tv.kenley.workbench:/signedout');
+    synthesize().hasResourceProperties('AWS::Cognito::UserPoolClient', {
+      ClientName: 'workbench-android',
+      GenerateSecret: false,
+      SupportedIdentityProviders: ['Google', 'Twitch'],
+      ExplicitAuthFlows: ['ALLOW_REFRESH_TOKEN_AUTH'],
+      AllowedOAuthFlowsUserPoolClient: true,
+      AllowedOAuthFlows: ['code'],
+      AllowedOAuthScopes: ['openid', `${HELIOS_CONTROL_URL}/read`],
+      CallbackURLs: ['tv.kenley.workbench:/oauth2redirect'],
+      LogoutURLs: ['tv.kenley.workbench:/signedout'],
+      PreventUserExistenceErrors: 'ENABLED',
+      EnableTokenRevocation: true,
+      AccessTokenValidity: 60,
+      IdTokenValidity: 60,
+      RefreshTokenValidity: 30 * 24 * 60,
+      RefreshTokenRotation: {
+        Feature: 'ENABLED',
+        RetryGracePeriodSeconds: 10,
+      },
     });
   });
 

@@ -21,6 +21,11 @@ The second is the Helios console (kench/helios-console), a single-page app: the 
 Control API's scopes (`https://helios-control.services.kenley.tv/read` and `/write`); the API
 checks that audience and those scopes.
 
+The third is Workbench (kench/workbench-android), an Android app: the public app client
+`workbench-android` signs in the same way through AppAuth, with the redirect
+`tv.kenley.workbench:/oauth2redirect`, and asks only for the read scope. Its refresh tokens last
+30 days and rotate on every refresh.
+
 Sign-in is through Google, limited to our Google Workspace, or Twitch, limited to an allowlist. The
 one-time setup for each is in [docs/google-workspace-setup.md](docs/google-workspace-setup.md) and
 [docs/twitch-setup.md](docs/twitch-setup.md).
