@@ -26,6 +26,7 @@ import type {
 import type {Construct} from 'constructs';
 
 import {TWITCH} from '../lambda/sign_in_providers';
+import {HELIOS_CONTROL_URL} from './resource_servers_stack';
 
 /**
  * Where the sign-in test client's authorization code goes. Nothing needs to
@@ -45,6 +46,15 @@ export const HELIOS_CONSOLE_ORIGINS = [
 
 /** The console's page that receives the authorization code. */
 export const HELIOS_CONSOLE_CALLBACK_PATH = '/auth/callback';
+
+/**
+ * Where Workbench (kench/workbench-android) receives the authorization code and
+ * returns after sign-out: private-use URI schemes based on its application ID
+ * (RFC 8252, section 7.1). AppAuth catches them in the app.
+ */
+export const WORKBENCH_ANDROID_CALLBACK_URL =
+  'tv.kenley.workbench:/oauth2redirect';
+export const WORKBENCH_ANDROID_LOGOUT_URL = 'tv.kenley.workbench:/signedout';
 
 /** What the app clients stack needs from the user pool stack. */
 export interface AppClientsStackProps extends NestedStackProps {
@@ -75,6 +85,15 @@ export class AppClientsStack extends NestedStack {
    * scopes. Twitch gives no email or profile, so it asks for neither.
    */
   readonly heliosConsole: UserPoolClient;
+
+  /**
+   * Workbench, an Android app: a public client (no secret) using the
+   * authorization code grant with PKCE, for the Helios Control API's read scope
+   * only. Its refresh tokens last 30 days, since a phone shouldn't ask for
+   * sign-in daily, and rotate on every refresh, so a stolen one stops working
+   * at the owner's next refresh.
+   */
+  readonly workbenchAndroid: UserPoolClient;
 
   constructor(scope: Construct, id: string, props: AppClientsStackProps) {
     super(scope, id, {
@@ -140,6 +159,42 @@ export class AppClientsStack extends NestedStack {
       props.heliosControl,
     );
     this.addManagedLoginStyle(props.userPool, this.heliosConsole);
+
+    this.workbenchAndroid = new UserPoolClient(this, 'WorkbenchAndroid', {
+      userPool: props.userPool,
+      userPoolClientName: 'workbench-android',
+      generateSecret: false,
+      supportedIdentityProviders: [
+        UserPoolClientIdentityProvider.GOOGLE,
+        UserPoolClientIdentityProvider.custom(TWITCH.name),
+      ],
+      oAuth: {
+        flows: {authorizationCodeGrant: true},
+        // Read only, until a Workbench tool changes devices.
+        scopes: [
+          OAuthScope.OPENID,
+          OAuthScope.custom(`${HELIOS_CONTROL_URL}/read`),
+        ],
+        callbackUrls: [WORKBENCH_ANDROID_CALLBACK_URL],
+        logoutUrls: [WORKBENCH_ANDROID_LOGOUT_URL],
+      },
+      preventUserExistenceErrors: true,
+      enableTokenRevocation: true,
+      accessTokenValidity: Duration.hours(1),
+      idTokenValidity: Duration.hours(1),
+      refreshTokenValidity: Duration.days(30),
+      // A retried refresh within 10 seconds may still use the old token.
+      refreshTokenRotationGracePeriod: Duration.seconds(10),
+    });
+    const cfnWorkbench = this.workbenchAndroid.node
+      .defaultChild as CfnUserPoolClient;
+    cfnWorkbench.explicitAuthFlows = ['ALLOW_REFRESH_TOKEN_AUTH'];
+    this.workbenchAndroid.node.addDependency(
+      props.google,
+      props.twitch,
+      props.heliosControl,
+    );
+    this.addManagedLoginStyle(props.userPool, this.workbenchAndroid);
   }
 
   /** Gives a client's managed login pages Cognito's default look. */

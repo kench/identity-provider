@@ -87,6 +87,10 @@ export class IdentityProviderStack extends Stack {
       description: "The Helios console's app client ID (public, no secret)",
       value: this.appClients.heliosConsole.userPoolClientId,
     });
+    new CfnOutput(this, 'WorkbenchAndroidClientId', {
+      description: "Workbench's Android app client ID (public, no secret)",
+      value: this.appClients.workbenchAndroid.userPoolClientId,
+    });
     new CfnOutput(this, 'SignInTestUrl', {
       description: 'Opens Google sign-in for the sign-in test client',
       value: this.userPool.domain.signInUrl(this.appClients.signInTest, {
