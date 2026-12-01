@@ -186,9 +186,13 @@ export class AppClientsStack extends NestedStack {
       // A retried refresh within 10 seconds may still use the old token.
       refreshTokenRotationGracePeriod: Duration.seconds(10),
     });
+    // No sign-in through the Cognito API at all. Cognito refuses
+    // ALLOW_REFRESH_TOKEN_AUTH on a client with refresh token rotation: the app
+    // refreshes at the token endpoint instead. Left unset, Cognito would allow
+    // SRP and custom auth.
     const cfnWorkbench = this.workbenchAndroid.node
       .defaultChild as CfnUserPoolClient;
-    cfnWorkbench.explicitAuthFlows = ['ALLOW_REFRESH_TOKEN_AUTH'];
+    cfnWorkbench.explicitAuthFlows = [];
     this.workbenchAndroid.node.addDependency(
       props.google,
       props.twitch,

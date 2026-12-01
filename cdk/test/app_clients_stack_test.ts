@@ -90,7 +90,8 @@ describe('AppClientsStack', () => {
       ClientName: 'workbench-android',
       GenerateSecret: false,
       SupportedIdentityProviders: ['Google', 'Twitch'],
-      ExplicitAuthFlows: ['ALLOW_REFRESH_TOKEN_AUTH'],
+      // None: Cognito refuses ALLOW_REFRESH_TOKEN_AUTH with rotation.
+      ExplicitAuthFlows: Match.exact([]),
       AllowedOAuthFlowsUserPoolClient: true,
       AllowedOAuthFlows: ['code'],
       AllowedOAuthScopes: ['openid', `${HELIOS_CONTROL_URL}/read`],
