@@ -26,7 +26,6 @@ import type {
 import type {Construct} from 'constructs';
 
 import {TWITCH} from '../lambda/sign_in_providers';
-import {HELIOS_CONTROL_URL} from './resource_servers_stack';
 
 /**
  * Where the sign-in test client's authorization code goes. Nothing needs to
@@ -170,11 +169,8 @@ export class AppClientsStack extends NestedStack {
       ],
       oAuth: {
         flows: {authorizationCodeGrant: true},
-        // Read only, until a Workbench tool changes devices.
-        scopes: [
-          OAuthScope.OPENID,
-          OAuthScope.custom(`${HELIOS_CONTROL_URL}/read`),
-        ],
+        // Read and write: Workbench starts and stops devices' streams.
+        scopes: [OAuthScope.OPENID, ...props.heliosControlScopes],
         callbackUrls: [WORKBENCH_ANDROID_CALLBACK_URL],
         logoutUrls: [WORKBENCH_ANDROID_LOGOUT_URL],
       },
