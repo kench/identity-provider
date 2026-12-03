@@ -81,7 +81,7 @@ describe('AppClientsStack', () => {
     });
   });
 
-  it('lets Workbench sign in for 30 days, reading the Control API only', () => {
+  it('lets Workbench sign in for 30 days, reading and changing devices', () => {
     expect(WORKBENCH_ANDROID_CALLBACK_URL).toBe(
       'tv.kenley.workbench:/oauth2redirect',
     );
@@ -94,7 +94,11 @@ describe('AppClientsStack', () => {
       ExplicitAuthFlows: Match.exact([]),
       AllowedOAuthFlowsUserPoolClient: true,
       AllowedOAuthFlows: ['code'],
-      AllowedOAuthScopes: ['openid', `${HELIOS_CONTROL_URL}/read`],
+      AllowedOAuthScopes: [
+        'openid',
+        `${HELIOS_CONTROL_URL}/read`,
+        `${HELIOS_CONTROL_URL}/write`,
+      ],
       CallbackURLs: ['tv.kenley.workbench:/oauth2redirect'],
       LogoutURLs: ['tv.kenley.workbench:/signedout'],
       PreventUserExistenceErrors: 'ENABLED',
