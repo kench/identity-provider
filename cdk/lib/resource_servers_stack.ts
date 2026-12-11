@@ -17,14 +17,9 @@ import {
 import type {UserPool} from 'aws-cdk-lib/aws-cognito';
 import type {Construct} from 'constructs';
 
-/**
- * The MCP server's URL: its resource identifier, and the `aud` of the access
- * tokens issued for it. Changing it invalidates every token issued for it.
- */
-export const MCP_SERVER_URL = 'https://mcp.services.kenley.tv';
+import {MCP_SCOPE_NAME, MCP_SERVER_URL} from '../lambda/mcp_server';
 
-/** The MCP server's one scope, for now: everything the server offers. */
-export const MCP_SCOPE_NAME = 'mcp';
+export {MCP_SCOPE_NAME, MCP_SERVER_URL};
 
 /**
  * The Helios Control API's resource identifier, and the `aud` of the access

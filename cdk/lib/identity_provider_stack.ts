@@ -46,6 +46,7 @@ export class IdentityProviderStack extends Stack {
       twitch: this.userPool.twitch,
       heliosControl: this.resourceServers.heliosControl,
       heliosControlScopes: this.resourceServers.heliosControlScopes,
+      mcpServer: this.resourceServers.mcpServer,
     });
 
     new CfnOutput(this, 'UserPoolId', {
@@ -90,6 +91,16 @@ export class IdentityProviderStack extends Stack {
     new CfnOutput(this, 'WorkbenchAndroidClientId', {
       description: "Workbench's Android app client ID (public, no secret)",
       value: this.appClients.workbenchAndroid.userPoolClientId,
+    });
+    new CfnOutput(this, 'ClaudeClientId', {
+      description:
+        "Claude's MCP connector client ID (public, no secret; Google only)",
+      value: this.appClients.claude.userPoolClientId,
+    });
+    new CfnOutput(this, 'ChatGptClientId', {
+      description:
+        "ChatGPT's MCP connector client ID (public, no secret; Google only)",
+      value: this.appClients.chatGpt.userPoolClientId,
     });
     new CfnOutput(this, 'SignInTestUrl', {
       description: 'Opens Google sign-in for the sign-in test client',

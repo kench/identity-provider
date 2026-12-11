@@ -10,7 +10,7 @@ tokens. The first customer is a Java MCP server; `README.md` covers the design.
 cdk/    CDK app (TypeScript): the IdentityProvider stack, and lambda/ for the sign-in triggers.
         cdk/AGENTS.md has the CDK instructions
 java/   Gradle project (Java 25): verifier/, the iss-keyed access token verifier library
-docs/   by-hand setup: Google Workspace and Twitch sign-in, the deploy role
+docs/   by-hand setup: Google Workspace and Twitch sign-in, the MCP connectors, the deploy role
 ```
 
 ## Check your work
@@ -44,6 +44,9 @@ Actions logs are public: keep the AWS account ID out of both.
   listed once, in `cdk/lambda/sign_in_providers.ts`. Their credentials live in the Secrets
   Manager secrets `identity-provider/google-oauth` and `identity-provider/twitch-oauth`; the CDK
   refers to them by name only. The allowlist's entries stay out of the repository.
+- The MCP server is for Workspace accounts only: its clients offer only Google, and the pre token
+  generation trigger refuses its scope (`GOOGLE_ONLY_SCOPES` in `cdk/lambda/sign_in_policy.ts`)
+  to every other provider's users.
 - Tokens carry the upstream identity as `idp_iss` and `idp_sub`, added by the pre token
   generation trigger. The triggers run on every sign-in: a bug in them locks everyone out.
 - TypeScript: Google style (gts), named exports, `snake_case` files, TypeScript 6.0 until

@@ -4,16 +4,27 @@
  * Every user comes from an upstream provider, and Cognito names federated
  * users `<provider name>_<upstream sub>`. A user from a provider marked
  * `allowlisted` must have an `(issuer, sub)` entry in the allowlist table.
+ * Tokens for a Google-only scope (the MCP server's) go only to Google users,
+ * that is, to accounts in our Workspace.
  */
 
 import {GetItemCommand} from '@aws-sdk/client-dynamodb';
 import type {GetItemCommandOutput} from '@aws-sdk/client-dynamodb';
 
-import {SIGN_IN_PROVIDERS} from './sign_in_providers';
+import {MCP_SCOPE} from './mcp_server';
+import {GOOGLE, SIGN_IN_PROVIDERS} from './sign_in_providers';
 import type {SignInProvider} from './sign_in_providers';
 
 /** What Cognito shows a person who isn't allowed to sign in. */
 export const DENIED_MESSAGE = "This account isn't allowed to sign in.";
+
+/**
+ * Scopes whose tokens only Google (Workspace) users may get, whichever client
+ * asks: the MCP server is for our Workspace's accounts only. The MCP clients
+ * offer only Google sign-in as well; this check also covers a managed login
+ * session from another client, and refreshes.
+ */
+export const GOOGLE_ONLY_SCOPES: readonly string[] = [MCP_SCOPE];
 
 /** A user's identity at their upstream provider. */
 export interface Upstream {
@@ -74,14 +85,21 @@ export function upstreamOf(userName: string): Upstream | undefined {
 
 /**
  * The upstream identity of a user who may sign in, or `undefined` if they
- * may not.
+ * may not. `scopes` are the scopes the tokens are for, when known.
  */
 export async function allowedUpstream(
   userName: string,
   allowlist: Allowlist,
+  scopes: readonly string[] = [],
 ): Promise<Upstream | undefined> {
   const upstream = upstreamOf(userName);
   if (upstream === undefined) {
+    return undefined;
+  }
+  if (
+    upstream.provider !== GOOGLE &&
+    scopes.some(scope => GOOGLE_ONLY_SCOPES.includes(scope))
+  ) {
     return undefined;
   }
   if (

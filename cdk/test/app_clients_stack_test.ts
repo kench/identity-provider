@@ -1,13 +1,18 @@
 import {Match, Template} from 'aws-cdk-lib/assertions';
 
 import {
+  CHATGPT_CALLBACK_URLS,
+  CLAUDE_CALLBACK_URL,
   HELIOS_CONSOLE_CALLBACK_PATH,
   HELIOS_CONSOLE_ORIGINS,
   SIGN_IN_TEST_CALLBACK_URL,
   WORKBENCH_ANDROID_CALLBACK_URL,
   WORKBENCH_ANDROID_LOGOUT_URL,
 } from '../lib/app_clients_stack';
-import {HELIOS_CONTROL_URL} from '../lib/resource_servers_stack';
+import {
+  HELIOS_CONTROL_URL,
+  MCP_SERVER_URL,
+} from '../lib/resource_servers_stack';
 
 import {testStack} from './test_stack';
 
@@ -16,7 +21,7 @@ function synthesize(): Template {
 }
 
 describe('AppClientsStack', () => {
-  it('holds only the three clients and their managed login styles', () => {
+  it('holds only the five clients and their managed login styles', () => {
     const resources: Record<string, {Type: string}> =
       synthesize().toJSON()['Resources'];
     expect(
@@ -24,12 +29,8 @@ describe('AppClientsStack', () => {
         .map(resource => resource.Type)
         .sort(),
     ).toEqual([
-      'AWS::Cognito::ManagedLoginBranding',
-      'AWS::Cognito::ManagedLoginBranding',
-      'AWS::Cognito::ManagedLoginBranding',
-      'AWS::Cognito::UserPoolClient',
-      'AWS::Cognito::UserPoolClient',
-      'AWS::Cognito::UserPoolClient',
+      ...Array(5).fill('AWS::Cognito::ManagedLoginBranding'),
+      ...Array(5).fill('AWS::Cognito::UserPoolClient'),
     ]);
   });
 
@@ -112,6 +113,38 @@ describe('AppClientsStack', () => {
       },
     });
   });
+
+  it.each([
+    ['claude', ['https://claude.ai/api/mcp/auth_callback']],
+    ['chatgpt', ['https://chatgpt.com/connector_platform_oauth_redirect']],
+  ])(
+    'lets %s sign in to the MCP server through Google only',
+    (clientName, callbackUrls) => {
+      expect([CLAUDE_CALLBACK_URL, ...CHATGPT_CALLBACK_URLS]).toContain(
+        callbackUrls[0],
+      );
+      synthesize().hasResourceProperties('AWS::Cognito::UserPoolClient', {
+        ClientName: clientName,
+        GenerateSecret: false,
+        SupportedIdentityProviders: ['Google'],
+        ExplicitAuthFlows: Match.exact([]),
+        AllowedOAuthFlowsUserPoolClient: true,
+        AllowedOAuthFlows: ['code'],
+        AllowedOAuthScopes: ['openid', `${MCP_SERVER_URL}/mcp`],
+        CallbackURLs: callbackUrls,
+        LogoutURLs: Match.absent(),
+        PreventUserExistenceErrors: 'ENABLED',
+        EnableTokenRevocation: true,
+        AccessTokenValidity: 60,
+        IdTokenValidity: 60,
+        RefreshTokenValidity: 30 * 24 * 60,
+        RefreshTokenRotation: {
+          Feature: 'ENABLED',
+          RetryGracePeriodSeconds: 10,
+        },
+      });
+    },
+  );
 
   it('lets the sign-in test client sign in through Google or Twitch', () => {
     expect(SIGN_IN_TEST_CALLBACK_URL).toBe('http://localhost:8080/callback');
