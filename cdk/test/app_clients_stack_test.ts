@@ -2,7 +2,9 @@ import {Match, Template} from 'aws-cdk-lib/assertions';
 
 import {
   CHATGPT_CALLBACK_URLS,
+  CHATGPT_CIMD_URL_PATTERNS,
   CLAUDE_CALLBACK_URL,
+  CLAUDE_CIMD_URL_PATTERNS,
   HELIOS_CONSOLE_CALLBACK_PATH,
   HELIOS_CONSOLE_ORIGINS,
   SIGN_IN_TEST_CALLBACK_URL,
@@ -21,7 +23,7 @@ function synthesize(): Template {
 }
 
 describe('AppClientsStack', () => {
-  it('holds only the five clients and their managed login styles', () => {
+  it('holds the five clients, their login styles and two CIMD policies', () => {
     const resources: Record<string, {Type: string}> =
       synthesize().toJSON()['Resources'];
     expect(
@@ -29,6 +31,8 @@ describe('AppClientsStack', () => {
         .map(resource => resource.Type)
         .sort(),
     ).toEqual([
+      'AWS::Cognito::CIMDPolicy',
+      'AWS::Cognito::CIMDPolicy',
       ...Array(5).fill('AWS::Cognito::ManagedLoginBranding'),
       ...Array(5).fill('AWS::Cognito::UserPoolClient'),
     ]);
@@ -143,6 +147,37 @@ describe('AppClientsStack', () => {
           RetryGracePeriodSeconds: 10,
         },
       });
+    },
+  );
+
+  it.each([
+    ['claude', ['https://claude.ai/oauth/*']],
+    [
+      'chatgpt',
+      [
+        'https://chatgpt.com/oauth/client.json',
+        'https://chatgpt.com/oauth/*/client.json',
+      ],
+    ],
+  ])(
+    "accepts %s's client ID metadata documents only",
+    (clientName, patterns) => {
+      const template = synthesize();
+      const [clientId] = Object.entries(
+        template.findResources('AWS::Cognito::UserPoolClient', {
+          Properties: {ClientName: clientName},
+        }),
+      ).map(([id]) => id);
+      template.hasResourceProperties('AWS::Cognito::CIMDPolicy', {
+        UserPoolId: Match.anyValue(),
+        ClientId: {Ref: clientId},
+        PolicyName: clientName,
+        URLPatterns: patterns,
+      });
+      expect([
+        ...CLAUDE_CIMD_URL_PATTERNS,
+        ...CHATGPT_CIMD_URL_PATTERNS,
+      ]).toEqual(expect.arrayContaining(patterns));
     },
   );
 

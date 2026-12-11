@@ -7,46 +7,67 @@ MCP scope to anyone who didn't sign in through Google. Google sign-in is limited
 (see [google-workspace-setup.md](google-workspace-setup.md)), so only Workspace accounts get
 tokens for the MCP server.
 
-Cognito's dynamic client registration stays off until the WAF exists, so neither connector
-registers itself: you enter the app client's ID when adding the connector. The IDs are in the
-deploy run's outputs, `ClaudeClientId` and `ChatGptClientId`. They aren't secrets.
+Neither connector registers itself: Cognito's open dynamic client registration stays off until
+the WAF exists. Each connector identifies itself one of two ways:
 
-## What the MCP server must do first
+- **Its vendor's client ID metadata document (CIMD), preferred.** The connector sends the URL of
+  its published metadata document as its client ID. A CIMD policy on each app client accepts only
+  that vendor's URLs (`CLAUDE_CIMD_URL_PATTERNS` and `CHATGPT_CIMD_URL_PATTERNS` in
+  `cdk/lib/app_clients_stack.ts`), and Cognito then signs the person in with that app client's
+  settings: Google only, the MCP scope only. It takes the redirect from the document, so nothing
+  needs entering.
+- **The app client's ID, the fallback.** You enter `ClaudeClientId` or `ChatGptClientId` from the
+  deploy run's outputs (they aren't secrets), and the redirect must be one of the app client's
+  callback URLs.
 
-Both Claude and ChatGPT read the authorization server's metadata, and both require
-`code_challenge_methods_supported` to include `S256`. Cognito's discovery document has omitted
-it, although Cognito enforces PKCE. If it still does, the MCP server's protected resource metadata
-(RFC 9728) must name an RFC 8414 document of its own, with Cognito's endpoints and `S256` listed.
-That belongs to the MCP server, not this repository.
+Either way the pre token generation trigger refuses the MCP scope to anyone but Google users, so
+this doesn't depend on which client ID Cognito sees.
+
+## What to check after the first deploy
+
+Read the user pool's discovery document (`<issuer>/.well-known/openid-configuration`):
+
+- `code_challenge_methods_supported` lists `S256`, which both Claude and ChatGPT require. It did on
+  2026-12-11, before this change.
+- `client_id_metadata_document_supported` is `true`. Cognito adds it once the pool has a CIMD
+  policy.
+- `token_endpoint_auth_methods_supported` includes `none`. On 2026-12-11 it listed only
+  `client_secret_basic` and `client_secret_post`. Claude uses CIMD only with `none` listed, and
+  falls back to dynamic client registration otherwise, which fails here; then use the client ID
+  instead.
 
 ## Claude
 
-Claude.ai, Claude Desktop and the mobile apps all sign in from Anthropic's cloud, and return to
-`https://claude.ai/api/mcp/auth_callback`, which the `claude` client allows.
+Claude.ai, Claude Desktop and the mobile apps all sign in from Anthropic's cloud.
 
 1. Add a custom connector with the MCP server's URL. On Team and Enterprise, an Owner does this
    under Organization settings, Connectors.
-2. Under **OAuth client**, choose **Your own OAuth client**, enter `ClaudeClientId`, and leave the
-   client secret empty.
+2. Under **OAuth client**, choose **Claude's OAuth client (CIMD)**. If that fails, choose **Your
+   own OAuth client**, enter `ClaudeClientId`, and leave the client secret empty; Claude then
+   returns to `https://claude.ai/api/mcp/auth_callback`, which the `claude` client allows.
 3. Connect, and sign in with a Workspace Google account.
 
-Claude Code signs in through a loopback redirect on a random port, which this client doesn't
-allow. It would need its own client with a fixed `http://localhost:<port>/callback`.
+Claude Code's metadata document (`https://claude.ai/oauth/claude-code-client-metadata`) matches
+the same pattern, and Cognito accepts its loopback redirect on any port, so Claude Code can connect
+through CIMD too. The hosted apps' document URL isn't documented; the pattern assumes it's also
+under `https://claude.ai/oauth/`. If Cognito refuses it, the URL is in the first authorize request.
 
 ## ChatGPT
 
-ChatGPT's redirect depends on the authorization server:
+ChatGPT prefers CIMD. Cognito doesn't support RFC 9207 issuer identification, so ChatGPT uses its
+per-connector document, `https://chatgpt.com/oauth/<callback ID>/client.json`, whose redirect is
+`https://chatgpt.com/connector/oauth/<callback ID>`. Both are matched without listing the callback
+ID. Sign in with a Workspace Google account.
 
-- `https://chatgpt.com/connector_platform_oauth_redirect`, the stable one, which the `chatgpt`
-  client allows, when the authorization server supports RFC 9207 issuer identification
-  (`authorization_response_iss_parameter_supported: true`, and `iss` in every authorization
-  response).
-- Otherwise `https://chatgpt.com/connector/oauth/<callback ID>`, shown on the connector's
-  management page once it's created.
+To use the client ID instead, enter `ChatGptClientId` with no secret, and first add the exact
+redirect shown on the connector's management page to `CHATGPT_CALLBACK_URLS` in
+`cdk/lib/app_clients_stack.ts` and deploy.
 
-If ChatGPT shows the second kind, add that exact URL to `CHATGPT_CALLBACK_URLS` in
-`cdk/lib/app_clients_stack.ts` and deploy before signing in. Then enter `ChatGptClientId` as the
-connector's OAuth client ID, with no secret, and sign in with a Workspace Google account.
+## Changing a vendor's documents
+
+Cognito caches each metadata document for at least a day. If a connector's redirect changes, an
+admin can refresh it at once with `UpdateClientMetadataUrlState` (`REFRESH`), or remove it with
+`INVALIDATE`.
 
 ## If sign-in is refused
 

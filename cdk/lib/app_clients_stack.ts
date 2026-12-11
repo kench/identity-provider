@@ -5,11 +5,12 @@
  * "Login pages unavailable" for that client.
  *
  * Until the WAF exists, Cognito's open dynamic client registration stays off,
- * so each client is registered here, the MCP clients (Claude and ChatGPT)
- * included: the person enters the client's ID when adding the connector.
+ * so each client is registered here. The MCP clients (Claude and ChatGPT) also
+ * accept their vendor's client ID metadata documents (CIMD), from a fixed list
+ * of URL patterns, so the person needn't enter a client ID.
  */
 
-import {Duration, NestedStack} from 'aws-cdk-lib';
+import {CfnResource, Duration, NestedStack} from 'aws-cdk-lib';
 import type {NestedStackProps} from 'aws-cdk-lib';
 import {
   CfnManagedLoginBranding,
@@ -73,6 +74,30 @@ export const CLAUDE_CALLBACK_URL = 'https://claude.ai/api/mcp/auth_callback';
 export const CHATGPT_CALLBACK_URLS = [
   'https://chatgpt.com/connector_platform_oauth_redirect',
 ];
+
+/**
+ * Claude's client ID metadata documents, all under `https://claude.ai/oauth/`:
+ * Claude Code's is `claude-code-client-metadata`; the hosted apps' isn't
+ * documented. A pattern holds at most one `*`.
+ */
+export const CLAUDE_CIMD_URL_PATTERNS = ['https://claude.ai/oauth/*'];
+
+/**
+ * ChatGPT's client ID metadata documents: the stable one, and the per-connector
+ * one it uses when the authorization server lacks RFC 9207 issuer
+ * identification, as Cognito does. Each lists the redirect it uses, which
+ * Cognito takes from the document rather than the app client.
+ */
+export const CHATGPT_CIMD_URL_PATTERNS = [
+  'https://chatgpt.com/oauth/client.json',
+  'https://chatgpt.com/oauth/*/client.json',
+];
+
+/**
+ * The CloudFormation type of a CIMD policy, which maps metadata URL patterns
+ * to one app client. aws-cdk-lib has no construct for it yet.
+ */
+export const CIMD_POLICY_TYPE = 'AWS::Cognito::CIMDPolicy';
 
 /** What the app clients stack needs from the user pool stack. */
 export interface AppClientsStackProps extends NestedStackProps {
@@ -223,14 +248,19 @@ export class AppClientsStack extends NestedStack {
     );
     this.addManagedLoginStyle(props.userPool, this.workbenchAndroid);
 
-    this.claude = this.mcpClient(props, 'Claude', 'claude', [
-      CLAUDE_CALLBACK_URL,
-    ]);
+    this.claude = this.mcpClient(
+      props,
+      'Claude',
+      'claude',
+      [CLAUDE_CALLBACK_URL],
+      CLAUDE_CIMD_URL_PATTERNS,
+    );
     this.chatGpt = this.mcpClient(
       props,
       'ChatGpt',
       'chatgpt',
       CHATGPT_CALLBACK_URLS,
+      CHATGPT_CIMD_URL_PATTERNS,
     );
   }
 
@@ -240,12 +270,18 @@ export class AppClientsStack extends NestedStack {
    * accounts in our Workspace; the pre token generation trigger refuses the MCP
    * scope to anyone else as well. Refresh tokens last 30 days, so the connector
    * doesn't ask for sign-in daily, and rotate on every refresh.
+   *
+   * The connector either sends the client's ID (entered by the person, with
+   * `callbackUrls` as its redirects) or the URL of its vendor's client ID
+   * metadata document, matching one of `cimdUrlPatterns`: Cognito then uses
+   * this client's settings with the document's redirects.
    */
   private mcpClient(
     props: AppClientsStackProps,
     id: string,
     name: string,
     callbackUrls: string[],
+    cimdUrlPatterns: string[],
   ): UserPoolClient {
     const client = new UserPoolClient(this, id, {
       userPool: props.userPool,
@@ -272,6 +308,15 @@ export class AppClientsStack extends NestedStack {
     cfnClient.explicitAuthFlows = [];
     client.node.addDependency(props.google, props.mcpServer);
     this.addManagedLoginStyle(props.userPool, client);
+    new CfnResource(client, 'CimdPolicy', {
+      type: CIMD_POLICY_TYPE,
+      properties: {
+        UserPoolId: props.userPool.userPoolId,
+        ClientId: client.userPoolClientId,
+        PolicyName: name,
+        URLPatterns: cimdUrlPatterns,
+      },
+    });
     return client;
   }
 

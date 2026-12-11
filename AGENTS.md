@@ -59,7 +59,8 @@ Actions logs are public: keep the AWS account ID out of both.
 Don't reverse these silently; each ends with its own change:
 
 - No WAF. Until it exists, Cognito's open dynamic client registration stays off and MCP clients
-  are pre-registered in CDK.
+  are pre-registered in CDK. Client ID metadata documents (CIMD) are accepted only from the
+  vendors' URL patterns in `cdk/lib/app_clients_stack.ts`, each mapped to its pre-registered client.
 - No custom domain. It comes later under `services.kenley.tv` as a separate deploy, since that
   deploy waits on DNS records added by hand.
 
