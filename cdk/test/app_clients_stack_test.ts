@@ -120,7 +120,13 @@ describe('AppClientsStack', () => {
 
   it.each([
     ['claude', ['https://claude.ai/api/mcp/auth_callback']],
-    ['chatgpt', ['https://chatgpt.com/connector_platform_oauth_redirect']],
+    [
+      'chatgpt',
+      [
+        'https://chatgpt.com/connector_platform_oauth_redirect',
+        'https://chatgpt.com/connector/oauth/RRebkmnWMIMl',
+      ],
+    ],
   ])(
     'lets %s sign in to the MCP server through Google only',
     (clientName, callbackUrls) => {

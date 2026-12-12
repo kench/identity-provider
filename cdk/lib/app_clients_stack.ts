@@ -65,14 +65,17 @@ export const WORKBENCH_ANDROID_LOGOUT_URL = 'tv.kenley.workbench:/signedout';
 export const CLAUDE_CALLBACK_URL = 'https://claude.ai/api/mcp/auth_callback';
 
 /**
- * Where ChatGPT receives the authorization code. This is its stable redirect,
- * which it uses only when the authorization server supports RFC 9207 issuer
- * identification. Otherwise ChatGPT redirects to
+ * Where ChatGPT receives the authorization code when it signs in with the
+ * `chatgpt` client's ID. Its stable redirect is used only when the
+ * authorization server supports RFC 9207 issuer identification, which Cognito
+ * doesn't; otherwise each connector has its own,
  * `https://chatgpt.com/connector/oauth/<callback ID>`, shown on the
- * connector's management page once it's created: add that URL here.
+ * connector's management page once it's created. Each connector's goes here.
  */
 export const CHATGPT_CALLBACK_URLS = [
   'https://chatgpt.com/connector_platform_oauth_redirect',
+  // The Workspace's ChatGPT connector, created 2026-12-12.
+  'https://chatgpt.com/connector/oauth/RRebkmnWMIMl',
 ];
 
 /**
@@ -87,6 +90,11 @@ export const CLAUDE_CIMD_URL_PATTERNS = ['https://claude.ai/oauth/*'];
  * one it uses when the authorization server lacks RFC 9207 issuer
  * identification, as Cognito does. Each lists the redirect it uses, which
  * Cognito takes from the document rather than the app client.
+ *
+ * Cognito refuses them for now (`invalid_request`): their
+ * `token_endpoint_auth_method` is `private_key_jwt`, and Cognito accepts only
+ * public CIMD clients (`none`). Kept so that ChatGPT's CIMD works as soon as
+ * either changes; until then ChatGPT signs in with the `chatgpt` client's ID.
  */
 export const CHATGPT_CIMD_URL_PATTERNS = [
   'https://chatgpt.com/oauth/client.json',

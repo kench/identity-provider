@@ -68,14 +68,23 @@ under `https://claude.ai/oauth/`. If Cognito refuses it, the URL is in the first
 
 Add the app with the URL `https://mcp.services.kenley.tv`.
 
-ChatGPT prefers CIMD. Cognito doesn't support RFC 9207 issuer identification, so ChatGPT uses its
-per-connector document, `https://chatgpt.com/oauth/<callback ID>/client.json`, whose redirect is
-`https://chatgpt.com/connector/oauth/<callback ID>`. Both are matched without listing the callback
-ID. Sign in with a Workspace Google account.
+ChatGPT can't sign in through CIMD yet. Its metadata documents state `"token_endpoint_auth_method":
+"private_key_jwt"`, and Cognito accepts only public CIMD clients (`none`), so the authorize request
+ends at Cognito's error page with `error=invalid_request` and the document's URL as `client_id`.
+The CIMD policy for ChatGPT's documents stays, for when either side changes.
 
-To use the client ID instead, enter `ChatGptClientId` with no secret, and first add the exact
-redirect shown on the connector's management page to `CHATGPT_CALLBACK_URLS` in
-`cdk/lib/app_clients_stack.ts` and deploy.
+Use the `chatgpt` client's ID instead:
+
+1. Create the app in ChatGPT, and copy the redirect shown on its management page,
+   `https://chatgpt.com/connector/oauth/<callback ID>` (Cognito lacks RFC 9207 issuer
+   identification, so ChatGPT doesn't use its stable redirect).
+2. Add that exact URL to `CHATGPT_CALLBACK_URLS` in `cdk/lib/app_clients_stack.ts`, and deploy.
+3. In the app's OAuth settings, use a predefined OAuth client: enter `ChatGptClientId`, with no
+   secret.
+4. Sign in with a Workspace Google account.
+
+A connector that's deleted and created again gets a new callback ID, so its redirect needs adding
+again.
 
 ## Changing a vendor's documents
 
