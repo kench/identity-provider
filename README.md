@@ -26,6 +26,15 @@ The third is Workbench (kench/workbench-android), an Android app: the public app
 `tv.kenley.workbench:/oauth2redirect`, and asks for the read and write scopes (it starts and stops
 streams). Its refresh tokens last 30 days and rotate on every refresh.
 
+The MCP server's clients are Claude and ChatGPT, as custom connectors: the public app clients
+`claude` and `chatgpt` sign in with the authorization code grant and PKCE, and ask for the MCP
+server's scope (`https://mcp.services.kenley.tv/mcp`). Each also accepts its vendor's client ID
+metadata documents (CIMD), so the connector needn't be given a client ID. They offer only Google
+sign-in, and the pre
+token generation trigger refuses that scope to anyone but Google users, so only accounts in our
+Workspace reach the MCP server. Adding the connectors is in
+[docs/mcp-connectors.md](docs/mcp-connectors.md).
+
 Sign-in is through Google, limited to our Google Workspace, or Twitch, limited to an allowlist. The
 one-time setup for each is in [docs/google-workspace-setup.md](docs/google-workspace-setup.md) and
 [docs/twitch-setup.md](docs/twitch-setup.md).

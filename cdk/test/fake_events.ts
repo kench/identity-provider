@@ -41,6 +41,7 @@ export function preSignUpEvent(
 /** A version 2 pre token generation event for the user `userName`. */
 export function preTokenGenerationEvent(
   userName: string,
+  scopes: string[] = ['openid'],
 ): PreTokenGenerationV2TriggerEvent {
   return {
     ...common,
@@ -50,7 +51,7 @@ export function preTokenGenerationEvent(
     request: {
       userAttributes: {sub: 'cognito-sub'},
       groupConfiguration: {},
-      scopes: ['openid'],
+      scopes,
     },
     response: {claimsAndScopeOverrideDetails: {}},
   };

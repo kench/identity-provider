@@ -1,8 +1,9 @@
 /**
  * @fileoverview The pre token generation trigger (event version 2): runs
  * every time Cognito issues tokens, refreshes included, so removing someone
- * from the allowlist stops their refresh token too. It adds the upstream
- * identity to the ID and access tokens:
+ * from the allowlist stops their refresh token too. It refuses tokens for a
+ * Google-only scope (the MCP server's) to anyone but Google users. It adds
+ * the upstream identity to the ID and access tokens:
  *
  * - `idp_iss`: the upstream provider's issuer.
  * - `idp_sub`: the user's `sub` at that provider.
@@ -17,7 +18,11 @@ import type {Allowlist} from './sign_in_policy';
 /** The trigger, with the allowlist it checks. */
 export function preTokenGeneration(allowlist: () => Allowlist) {
   return async (event: PreTokenGenerationV2TriggerEvent) => {
-    const upstream = await allowedUpstream(event.userName, allowlist());
+    const upstream = await allowedUpstream(
+      event.userName,
+      allowlist(),
+      event.request.scopes,
+    );
     if (upstream === undefined) {
       logDenied(event.triggerSource, event.userName);
       throw new Error(DENIED_MESSAGE);

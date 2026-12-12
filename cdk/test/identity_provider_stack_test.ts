@@ -76,6 +76,8 @@ describe('IdentityProviderStack', () => {
     );
     expect(output('HeliosConsoleClientId')).toBe('<ref>');
     expect(output('WorkbenchAndroidClientId')).toBe('<ref>');
+    expect(output('ClaudeClientId')).toBe('<ref>');
+    expect(output('ChatGptClientId')).toBe('<ref>');
     expect(output('SignInTestUrl')).toBe(
       `https://<ref>.auth.${REGION}.amazoncognito.com/login?client_id=<ref>` +
         '&response_type=code&redirect_uri=http://localhost:8080/callback',

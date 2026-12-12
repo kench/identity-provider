@@ -1,13 +1,20 @@
 import {Match, Template} from 'aws-cdk-lib/assertions';
 
 import {
+  CHATGPT_CALLBACK_URLS,
+  CHATGPT_CIMD_URL_PATTERNS,
+  CLAUDE_CALLBACK_URL,
+  CLAUDE_CIMD_URL_PATTERNS,
   HELIOS_CONSOLE_CALLBACK_PATH,
   HELIOS_CONSOLE_ORIGINS,
   SIGN_IN_TEST_CALLBACK_URL,
   WORKBENCH_ANDROID_CALLBACK_URL,
   WORKBENCH_ANDROID_LOGOUT_URL,
 } from '../lib/app_clients_stack';
-import {HELIOS_CONTROL_URL} from '../lib/resource_servers_stack';
+import {
+  HELIOS_CONTROL_URL,
+  MCP_SERVER_URL,
+} from '../lib/resource_servers_stack';
 
 import {testStack} from './test_stack';
 
@@ -16,7 +23,7 @@ function synthesize(): Template {
 }
 
 describe('AppClientsStack', () => {
-  it('holds only the three clients and their managed login styles', () => {
+  it('holds the five clients, their login styles and two CIMD policies', () => {
     const resources: Record<string, {Type: string}> =
       synthesize().toJSON()['Resources'];
     expect(
@@ -24,12 +31,10 @@ describe('AppClientsStack', () => {
         .map(resource => resource.Type)
         .sort(),
     ).toEqual([
-      'AWS::Cognito::ManagedLoginBranding',
-      'AWS::Cognito::ManagedLoginBranding',
-      'AWS::Cognito::ManagedLoginBranding',
-      'AWS::Cognito::UserPoolClient',
-      'AWS::Cognito::UserPoolClient',
-      'AWS::Cognito::UserPoolClient',
+      'AWS::Cognito::CIMDPolicy',
+      'AWS::Cognito::CIMDPolicy',
+      ...Array(5).fill('AWS::Cognito::ManagedLoginBranding'),
+      ...Array(5).fill('AWS::Cognito::UserPoolClient'),
     ]);
   });
 
@@ -112,6 +117,69 @@ describe('AppClientsStack', () => {
       },
     });
   });
+
+  it.each([
+    ['claude', ['https://claude.ai/api/mcp/auth_callback']],
+    ['chatgpt', ['https://chatgpt.com/connector_platform_oauth_redirect']],
+  ])(
+    'lets %s sign in to the MCP server through Google only',
+    (clientName, callbackUrls) => {
+      expect([CLAUDE_CALLBACK_URL, ...CHATGPT_CALLBACK_URLS]).toContain(
+        callbackUrls[0],
+      );
+      synthesize().hasResourceProperties('AWS::Cognito::UserPoolClient', {
+        ClientName: clientName,
+        GenerateSecret: false,
+        SupportedIdentityProviders: ['Google'],
+        ExplicitAuthFlows: Match.exact([]),
+        AllowedOAuthFlowsUserPoolClient: true,
+        AllowedOAuthFlows: ['code'],
+        AllowedOAuthScopes: ['openid', `${MCP_SERVER_URL}/mcp`],
+        CallbackURLs: callbackUrls,
+        LogoutURLs: Match.absent(),
+        PreventUserExistenceErrors: 'ENABLED',
+        EnableTokenRevocation: true,
+        AccessTokenValidity: 60,
+        IdTokenValidity: 60,
+        RefreshTokenValidity: 30 * 24 * 60,
+        RefreshTokenRotation: {
+          Feature: 'ENABLED',
+          RetryGracePeriodSeconds: 10,
+        },
+      });
+    },
+  );
+
+  it.each([
+    ['claude', ['https://claude.ai/oauth/*']],
+    [
+      'chatgpt',
+      [
+        'https://chatgpt.com/oauth/client.json',
+        'https://chatgpt.com/oauth/*/client.json',
+      ],
+    ],
+  ])(
+    "accepts %s's client ID metadata documents only",
+    (clientName, patterns) => {
+      const template = synthesize();
+      const [clientId] = Object.entries(
+        template.findResources('AWS::Cognito::UserPoolClient', {
+          Properties: {ClientName: clientName},
+        }),
+      ).map(([id]) => id);
+      template.hasResourceProperties('AWS::Cognito::CIMDPolicy', {
+        UserPoolId: Match.anyValue(),
+        ClientId: {Ref: clientId},
+        PolicyName: clientName,
+        URLPatterns: patterns,
+      });
+      expect([
+        ...CLAUDE_CIMD_URL_PATTERNS,
+        ...CHATGPT_CIMD_URL_PATTERNS,
+      ]).toEqual(expect.arrayContaining(patterns));
+    },
+  );
 
   it('lets the sign-in test client sign in through Google or Twitch', () => {
     expect(SIGN_IN_TEST_CALLBACK_URL).toBe('http://localhost:8080/callback');

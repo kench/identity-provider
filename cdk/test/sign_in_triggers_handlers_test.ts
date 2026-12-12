@@ -1,5 +1,6 @@
 import {preSignUp} from '../lambda/pre_sign_up';
 import {preTokenGeneration} from '../lambda/pre_token_generation';
+import {MCP_SCOPE} from '../lambda/mcp_server';
 import {DENIED_MESSAGE} from '../lambda/sign_in_policy';
 import {GOOGLE, TWITCH} from '../lambda/sign_in_providers';
 
@@ -64,6 +65,23 @@ describe('pre token generation trigger', () => {
   it('refuses users removed from the allowlist', async () => {
     await expect(
       trigger(preTokenGenerationEvent('Twitch_67890')),
+    ).rejects.toThrow(DENIED_MESSAGE);
+  });
+
+  it('gives Google (Workspace) users tokens for the MCP server', async () => {
+    const event = await trigger(
+      preTokenGenerationEvent('Google_999', ['openid', MCP_SCOPE]),
+    );
+    expect(
+      event.response.claimsAndScopeOverrideDetails?.accessTokenGeneration,
+    ).toEqual({
+      claimsToAddOrOverride: {idp_iss: GOOGLE.issuer, idp_sub: '999'},
+    });
+  });
+
+  it('refuses MCP server tokens to allowlisted Twitch users', async () => {
+    await expect(
+      trigger(preTokenGenerationEvent('Twitch_12345', ['openid', MCP_SCOPE])),
     ).rejects.toThrow(DENIED_MESSAGE);
   });
 

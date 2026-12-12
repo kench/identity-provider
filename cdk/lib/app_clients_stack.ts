@@ -5,10 +5,12 @@
  * "Login pages unavailable" for that client.
  *
  * Until the WAF exists, Cognito's open dynamic client registration stays off,
- * so each client is registered here.
+ * so each client is registered here. The MCP clients (Claude and ChatGPT) also
+ * accept their vendor's client ID metadata documents (CIMD), from a fixed list
+ * of URL patterns, so the person needn't enter a client ID.
  */
 
-import {Duration, NestedStack} from 'aws-cdk-lib';
+import {CfnResource, Duration, NestedStack} from 'aws-cdk-lib';
 import type {NestedStackProps} from 'aws-cdk-lib';
 import {
   CfnManagedLoginBranding,
@@ -25,6 +27,7 @@ import type {
 } from 'aws-cdk-lib/aws-cognito';
 import type {Construct} from 'constructs';
 
+import {MCP_SCOPE} from '../lambda/mcp_server';
 import {TWITCH} from '../lambda/sign_in_providers';
 
 /**
@@ -55,6 +58,47 @@ export const WORKBENCH_ANDROID_CALLBACK_URL =
   'tv.kenley.workbench:/oauth2redirect';
 export const WORKBENCH_ANDROID_LOGOUT_URL = 'tv.kenley.workbench:/signedout';
 
+/**
+ * Where Claude (claude.ai, Claude Desktop and the mobile apps, which all sign
+ * in from Anthropic's cloud) receives the authorization code.
+ */
+export const CLAUDE_CALLBACK_URL = 'https://claude.ai/api/mcp/auth_callback';
+
+/**
+ * Where ChatGPT receives the authorization code. This is its stable redirect,
+ * which it uses only when the authorization server supports RFC 9207 issuer
+ * identification. Otherwise ChatGPT redirects to
+ * `https://chatgpt.com/connector/oauth/<callback ID>`, shown on the
+ * connector's management page once it's created: add that URL here.
+ */
+export const CHATGPT_CALLBACK_URLS = [
+  'https://chatgpt.com/connector_platform_oauth_redirect',
+];
+
+/**
+ * Claude's client ID metadata documents, all under `https://claude.ai/oauth/`:
+ * Claude Code's is `claude-code-client-metadata`; the hosted apps' isn't
+ * documented. A pattern holds at most one `*`.
+ */
+export const CLAUDE_CIMD_URL_PATTERNS = ['https://claude.ai/oauth/*'];
+
+/**
+ * ChatGPT's client ID metadata documents: the stable one, and the per-connector
+ * one it uses when the authorization server lacks RFC 9207 issuer
+ * identification, as Cognito does. Each lists the redirect it uses, which
+ * Cognito takes from the document rather than the app client.
+ */
+export const CHATGPT_CIMD_URL_PATTERNS = [
+  'https://chatgpt.com/oauth/client.json',
+  'https://chatgpt.com/oauth/*/client.json',
+];
+
+/**
+ * The CloudFormation type of a CIMD policy, which maps metadata URL patterns
+ * to one app client. aws-cdk-lib has no construct for it yet.
+ */
+export const CIMD_POLICY_TYPE = 'AWS::Cognito::CIMDPolicy';
+
 /** What the app clients stack needs from the user pool stack. */
 export interface AppClientsStackProps extends NestedStackProps {
   /** The user pool the clients belong to. */
@@ -67,6 +111,8 @@ export interface AppClientsStackProps extends NestedStackProps {
   readonly heliosControl: UserPoolResourceServer;
   /** The Helios Control API's scopes. */
   readonly heliosControlScopes: OAuthScope[];
+  /** The MCP server, which must exist before a client names its scope. */
+  readonly mcpServer: UserPoolResourceServer;
 }
 
 /** The nested stack for the user pool's app clients. */
@@ -93,6 +139,12 @@ export class AppClientsStack extends NestedStack {
    * at the owner's next refresh.
    */
   readonly workbenchAndroid: UserPoolClient;
+
+  /** Claude's MCP connector (see {@link mcpClient}). */
+  readonly claude: UserPoolClient;
+
+  /** ChatGPT's MCP connector (see {@link mcpClient}). */
+  readonly chatGpt: UserPoolClient;
 
   constructor(scope: Construct, id: string, props: AppClientsStackProps) {
     super(scope, id, {
@@ -195,6 +247,77 @@ export class AppClientsStack extends NestedStack {
       props.heliosControl,
     );
     this.addManagedLoginStyle(props.userPool, this.workbenchAndroid);
+
+    this.claude = this.mcpClient(
+      props,
+      'Claude',
+      'claude',
+      [CLAUDE_CALLBACK_URL],
+      CLAUDE_CIMD_URL_PATTERNS,
+    );
+    this.chatGpt = this.mcpClient(
+      props,
+      'ChatGpt',
+      'chatgpt',
+      CHATGPT_CALLBACK_URLS,
+      CHATGPT_CIMD_URL_PATTERNS,
+    );
+  }
+
+  /**
+   * An MCP connector's client: public (no secret), the authorization code grant
+   * with PKCE, for the MCP server's scope only. Only Google sign-in, so only
+   * accounts in our Workspace; the pre token generation trigger refuses the MCP
+   * scope to anyone else as well. Refresh tokens last 30 days, so the connector
+   * doesn't ask for sign-in daily, and rotate on every refresh.
+   *
+   * The connector either sends the client's ID (entered by the person, with
+   * `callbackUrls` as its redirects) or the URL of its vendor's client ID
+   * metadata document, matching one of `cimdUrlPatterns`: Cognito then uses
+   * this client's settings with the document's redirects.
+   */
+  private mcpClient(
+    props: AppClientsStackProps,
+    id: string,
+    name: string,
+    callbackUrls: string[],
+    cimdUrlPatterns: string[],
+  ): UserPoolClient {
+    const client = new UserPoolClient(this, id, {
+      userPool: props.userPool,
+      userPoolClientName: name,
+      generateSecret: false,
+      supportedIdentityProviders: [UserPoolClientIdentityProvider.GOOGLE],
+      oAuth: {
+        flows: {authorizationCodeGrant: true},
+        // A plain string from the constant identifier, so this stack doesn't
+        // take a reference to the resource servers' (it depends on it instead).
+        scopes: [OAuthScope.OPENID, OAuthScope.custom(MCP_SCOPE)],
+        callbackUrls,
+      },
+      preventUserExistenceErrors: true,
+      enableTokenRevocation: true,
+      accessTokenValidity: Duration.hours(1),
+      idTokenValidity: Duration.hours(1),
+      refreshTokenValidity: Duration.days(30),
+      refreshTokenRotationGracePeriod: Duration.seconds(10),
+    });
+    // No sign-in through the Cognito API: with refresh token rotation, Cognito
+    // refuses ALLOW_REFRESH_TOKEN_AUTH, and refreshes go to the token endpoint.
+    const cfnClient = client.node.defaultChild as CfnUserPoolClient;
+    cfnClient.explicitAuthFlows = [];
+    client.node.addDependency(props.google, props.mcpServer);
+    this.addManagedLoginStyle(props.userPool, client);
+    new CfnResource(client, 'CimdPolicy', {
+      type: CIMD_POLICY_TYPE,
+      properties: {
+        UserPoolId: props.userPool.userPoolId,
+        ClientId: client.userPoolClientId,
+        PolicyName: name,
+        URLPatterns: cimdUrlPatterns,
+      },
+    });
+    return client;
   }
 
   /** Gives a client's managed login pages Cognito's default look. */
