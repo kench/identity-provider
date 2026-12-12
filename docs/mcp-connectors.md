@@ -7,6 +7,18 @@ MCP scope to anyone who didn't sign in through Google. Google sign-in is limited
 (see [google-workspace-setup.md](google-workspace-setup.md)), so only Workspace accounts get
 tokens for the MCP server.
 
+## The server's URL
+
+Add the connector with exactly `https://mcp.services.kenley.tv`: the root of the domain, with no
+path and no trailing slash. It's also the MCP server's resource identifier (`MCP_SERVER_URL` in
+`cdk/lambda/mcp_server.ts`, the `McpResource` output), which access tokens carry as their `aud`,
+and it must match the `resource` in the server's protected resource metadata character for
+character. The scope `https://mcp.services.kenley.tv/mcp` is only Cognito's name for the
+permission (the identifier plus `/mcp`), not a URL that serves anything: the server answers only
+at its root.
+
+## Client identity
+
 Neither connector registers itself: Cognito's open dynamic client registration stays off until
 the WAF exists. Each connector identifies itself one of two ways:
 
@@ -40,7 +52,7 @@ Read the user pool's discovery document (`<issuer>/.well-known/openid-configurat
 
 Claude.ai, Claude Desktop and the mobile apps all sign in from Anthropic's cloud.
 
-1. Add a custom connector with the MCP server's URL. On Team and Enterprise, an Owner does this
+1. Add a custom connector with the URL `https://mcp.services.kenley.tv`. On Team and Enterprise, an Owner does this
    under Organization settings, Connectors.
 2. Under **OAuth client**, choose **Claude's OAuth client (CIMD)**. If that fails, choose **Your
    own OAuth client**, enter `ClaudeClientId`, and leave the client secret empty; Claude then
@@ -53,6 +65,8 @@ through CIMD too. The hosted apps' document URL isn't documented; the pattern as
 under `https://claude.ai/oauth/`. If Cognito refuses it, the URL is in the first authorize request.
 
 ## ChatGPT
+
+Add the app with the URL `https://mcp.services.kenley.tv`.
 
 ChatGPT prefers CIMD. Cognito doesn't support RFC 9207 issuer identification, so ChatGPT uses its
 per-connector document, `https://chatgpt.com/oauth/<callback ID>/client.json`, whose redirect is

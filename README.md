@@ -28,7 +28,8 @@ streams). Its refresh tokens last 30 days and rotate on every refresh.
 
 The MCP server's clients are Claude and ChatGPT, as custom connectors: the public app clients
 `claude` and `chatgpt` sign in with the authorization code grant and PKCE, and ask for the MCP
-server's scope (`https://mcp.services.kenley.tv/mcp`). Each also accepts its vendor's client ID
+server's scope (`https://mcp.services.kenley.tv/mcp`, a scope name, not a path). The MCP server's
+URL is `https://mcp.services.kenley.tv`, with no path or trailing slash. Each also accepts its vendor's client ID
 metadata documents (CIMD), so the connector needn't be given a client ID. They offer only Google
 sign-in, and the pre
 token generation trigger refuses that scope to anyone but Google users, so only accounts in our
