@@ -100,7 +100,7 @@ export class SignInTriggers extends Construct {
 
     return new NodejsFunction(this, id, {
       entry: path.join(__dirname, '..', 'lambda', `${name}.ts`),
-      runtime: Runtime.NODEJS_24_X,
+      runtime: Runtime.NODEJS_26_X,
       architecture: Architecture.ARM_64,
       memorySize: 256,
       // Cognito waits at most 5 seconds for a trigger.
