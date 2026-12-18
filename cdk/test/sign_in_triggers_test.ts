@@ -78,7 +78,7 @@ describe('SignInTriggers', () => {
     expect(Object.keys(functions)).toHaveLength(2);
     for (const fn of Object.values(functions)) {
       expect(fn['Properties']).toMatchObject({
-        Runtime: 'nodejs24.x',
+        Runtime: 'nodejs26.x',
         Architectures: ['arm64'],
         MemorySize: 256,
         Timeout: 5,
