@@ -1,0 +1,108 @@
+/**
+ * @fileoverview The inbound federation trigger: runs at every federated
+ * sign-in, before Cognito creates or updates the user, with the upstream
+ * provider's token response (LLD 16, section 7.1).
+ *
+ * For a Twitch sign-in it asks Twitch which channels the user moderates (Get
+ * Moderated Channels, with the user's own token) and stores those that
+ * `twitchModerator` rules name, with the time it checked. The token itself is
+ * never stored or logged.
+ *
+ * It never changes the user's attributes (`userAttributesToMap` is always
+ * `{}`) and never fails: an exception here would break every federated
+ * sign-in. A failure leaves the stored channels as they were, to age out.
+ *
+ * `MODERATED_CHANNELS_MODE` is `log` (the first deploy: log only that it ran)
+ * or `on`.
+ */
+
+import type {InboundFederationTriggerEvent} from 'aws-lambda';
+
+import {TWITCH} from './sign_in_providers';
+import {teamsTable} from './teams_table';
+import type {Teams} from './teams_store';
+import {moderatedChannels} from './twitch';
+import type {Fetch} from './twitch';
+
+/** The environment variable that turns the Twitch check on. */
+export const MODERATED_CHANNELS_MODE_ENV = 'MODERATED_CHANNELS_MODE';
+
+/** How long Twitch gets, in all, within Cognito's 5 seconds. */
+export const TWITCH_BUDGET_MS = 3000;
+
+/** The trigger, with the teams table, the mode and `fetch`. */
+export function inboundFederation(
+  teams: () => Teams,
+  mode: () => string | undefined,
+  fetch: Fetch,
+) {
+  return async (event: InboundFederationTriggerEvent) => {
+    try {
+      await check(event, teams, mode() === 'on', fetch);
+    } catch (error) {
+      console.error(
+        JSON.stringify({
+          message: 'moderated channels not checked',
+          provider: event.request.providerName,
+          error: String(error),
+        }),
+      );
+    }
+    event.response = {userAttributesToMap: {}};
+    return event;
+  };
+}
+
+async function check(
+  event: InboundFederationTriggerEvent,
+  teams: () => Teams,
+  on: boolean,
+  fetch: Fetch,
+): Promise<void> {
+  const {providerName, attributes} = event.request;
+  const token = attributes.tokenResponse?.['access_token'];
+  console.log(
+    JSON.stringify({
+      message: 'inbound federation',
+      provider: providerName,
+      hasAccessToken: typeof token === 'string' && token !== '',
+      mode: on ? 'on' : 'log',
+    }),
+  );
+  if (!on || providerName !== TWITCH.name || !token) {
+    return;
+  }
+  // Twitch's ID token: `sub` is the user's Twitch ID, `aud` our client ID.
+  const sub = attributes.idToken?.['sub'];
+  const clientId = attributes.idToken?.['aud'];
+  if (!sub || !clientId) {
+    throw new Error("Twitch's ID token has no sub or aud");
+  }
+  const wanted = await teams().ruleChannels();
+  if (wanted.size === 0) {
+    return;
+  }
+  const found = await moderatedChannels(fetch, {
+    userToken: token,
+    clientId,
+    userId: sub,
+    signal: AbortSignal.timeout(TWITCH_BUDGET_MS),
+  });
+  const channels = [...found.channels].filter(channel => wanted.has(channel));
+  await teams().putModeratedChannels(sub, channels);
+  console.log(
+    JSON.stringify({
+      message: 'moderated channels stored',
+      sub,
+      channels: channels.length,
+      truncated: found.truncated,
+    }),
+  );
+}
+
+/** The deployed trigger. */
+export const handler = inboundFederation(
+  teamsTable,
+  () => process.env[MODERATED_CHANNELS_MODE_ENV],
+  (url, init) => fetch(url, init),
+);

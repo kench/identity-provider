@@ -9,6 +9,12 @@
     "lib": ["ES2023"],
     "types": ["jest", "node"]
   },
-  "include": ["bin/**/*.ts", "lambda/**/*.ts", "lib/**/*.ts", "test/**/*.ts"],
+  "include": [
+    "bin/**/*.ts",
+    "lambda/**/*.ts",
+    "lib/**/*.ts",
+    "scripts/**/*.ts",
+    "test/**/*.ts"
+  ],
   "exclude": ["node_modules", "cdk.out", "coverage"]
 }

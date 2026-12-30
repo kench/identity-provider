@@ -1,6 +1,10 @@
 import {Match, Template} from 'aws-cdk-lib/assertions';
 
-import {ALLOWLIST_TABLE_NAME} from '../lib/sign_in_triggers';
+import {TEAMS_TABLE_NAME} from '../lambda/teams_items';
+import {
+  ALLOWLIST_TABLE_NAME,
+  MODERATED_CHANNELS_MODE,
+} from '../lib/sign_in_triggers';
 
 import {testStack} from './test_stack';
 
@@ -41,19 +45,20 @@ describe('SignInTriggers', () => {
     });
   });
 
-  it('runs both triggers, pre token generation with version 2 events', () => {
+  it('runs the three triggers, pre token generation with version 2 events', () => {
     const template = synthesize();
-    const preSignUp = idOf(template, 'AWS::Lambda::Function', {
-      Role: {'Fn::GetAtt': [Match.stringLikeRegexp('PreSignUpRole'), 'Arn']},
-    });
-    const preTokenGeneration = idOf(template, 'AWS::Lambda::Function', {
-      Role: {
-        'Fn::GetAtt': [Match.stringLikeRegexp('PreTokenGenerationRole'), 'Arn'],
-      },
-    });
+    const [preSignUp, inbound, preTokenGeneration] = [
+      'PreSignUp',
+      'InboundFederation',
+      'PreTokenGeneration',
+    ].map(name => functionId(template, name));
     template.hasResourceProperties('AWS::Cognito::UserPool', {
       LambdaConfig: {
         PreSignUp: {'Fn::GetAtt': [preSignUp, 'Arn']},
+        InboundFederation: {
+          LambdaArn: {'Fn::GetAtt': [inbound, 'Arn']},
+          LambdaVersion: 'V1_0',
+        },
         PreTokenGenerationConfig: {
           LambdaArn: {'Fn::GetAtt': [preTokenGeneration, 'Arn']},
           LambdaVersion: 'V2_0',
@@ -61,7 +66,7 @@ describe('SignInTriggers', () => {
       },
     });
     const pool = idOf(template, 'AWS::Cognito::UserPool');
-    for (const fn of [preSignUp, preTokenGeneration]) {
+    for (const fn of [preSignUp, inbound, preTokenGeneration]) {
       template.hasResourceProperties('AWS::Lambda::Permission', {
         Action: 'lambda:InvokeFunction',
         FunctionName: {'Fn::GetAtt': [fn, 'Arn']},
@@ -71,19 +76,36 @@ describe('SignInTriggers', () => {
     }
   });
 
+  it('starts reading moderated channels in log-only mode', () => {
+    expect(MODERATED_CHANNELS_MODE).toBe('log');
+  });
+
   it('configures each function to answer within Cognito’s limit', () => {
     const template = synthesize();
-    const table = idOf(template, 'AWS::DynamoDB::Table');
-    const functions = template.findResources('AWS::Lambda::Function');
-    expect(Object.keys(functions)).toHaveLength(2);
-    for (const fn of Object.values(functions)) {
+    const allowlist = tableId(template, ALLOWLIST_TABLE_NAME);
+    const teams = tableId(template, TEAMS_TABLE_NAME);
+    const environments: Record<string, object | undefined> = {
+      PreSignUp: undefined,
+      InboundFederation: {
+        TEAMS_TABLE: {Ref: teams},
+        MODERATED_CHANNELS_MODE: 'log',
+      },
+      PreTokenGeneration: {
+        ALLOWLIST_TABLE: {Ref: allowlist},
+        TEAMS_TABLE: {Ref: teams},
+      },
+    };
+    for (const [name, variables] of Object.entries(environments)) {
+      const fn = template.toJSON()['Resources'][functionId(template, name)];
       expect(fn['Properties']).toMatchObject({
         Runtime: 'nodejs26.x',
         Architectures: ['arm64'],
         MemorySize: 256,
         Timeout: 5,
-        Environment: {Variables: {ALLOWLIST_TABLE: {Ref: table}}},
       });
+      expect(fn['Properties']['Environment']).toEqual(
+        variables && {Variables: variables},
+      );
     }
     template.allResourcesProperties('AWS::Logs::LogGroup', {
       RetentionInDays: 30,
@@ -92,18 +114,24 @@ describe('SignInTriggers', () => {
       template.findResources('AWS::Logs::LogGroup'),
     ).map(group => group['Properties']['LogGroupName']);
     expect(names.sort()).toEqual([
+      '/identity-provider/inbound-federation',
       '/identity-provider/pre-sign-up',
       '/identity-provider/pre-token-generation',
+      '/identity-provider/twitch-team-sync',
     ]);
   });
 
-  it('lets each function only read allowlist items and write its logs', () => {
-    const template = synthesize();
-    const table = idOf(template, 'AWS::DynamoDB::Table');
-    for (const name of ['PreSignUp', 'PreTokenGeneration']) {
+  describe('lets each function do only its job', () => {
+    const arn = (table: string) => ({'Fn::GetAtt': [table, 'Arn']});
+    const index = (table: string, name: string) => ({
+      'Fn::Join': ['', [arn(table), `/index/${name}`]],
+    });
+
+    function expectStatements(name: string, statements: object[]) {
+      const template = synthesize();
       const roles = Object.entries(
         template.findResources('AWS::IAM::Role'),
-      ).filter(([id]) => id.includes(`${name}Role`));
+      ).filter(([id]) => id.startsWith(`SignInTriggers${name}Role`));
       expect(roles).toHaveLength(1);
       const [roleId, roleResource] = roles[0];
       expect(roleResource['Properties']).toEqual({
@@ -120,27 +148,88 @@ describe('SignInTriggers', () => {
       });
       const logs = Object.keys(
         template.findResources('AWS::Logs::LogGroup'),
-      ).filter(id => id.includes(`${name}Logs`));
+      ).filter(id => id.startsWith(`SignInTriggers${name}Logs`));
       expect(logs).toHaveLength(1);
-      template.hasResourceProperties('AWS::IAM::Policy', {
-        Roles: [{Ref: roleId}],
-        PolicyDocument: {
-          Statement: [
-            {
-              Action: ['logs:CreateLogStream', 'logs:PutLogEvents'],
-              Effect: 'Allow',
-              Resource: {'Fn::GetAtt': [logs[0], 'Arn']},
-            },
-            {
-              Action: 'dynamodb:GetItem',
-              Effect: 'Allow',
-              // The table itself: no index, no other table.
-              Resource: [{'Fn::GetAtt': [table, 'Arn']}],
-            },
-          ],
-          Version: '2012-10-17',
-        },
+      const policies = Object.values(
+        template.findResources('AWS::IAM::Policy', {
+          Properties: {Roles: [{Ref: roleId}]},
+        }),
+      );
+      expect(policies).toHaveLength(1);
+      expect(policies[0]['Properties']['PolicyDocument']).toEqual({
+        Statement: [
+          {
+            Action: ['logs:CreateLogStream', 'logs:PutLogEvents'],
+            Effect: 'Allow',
+            Resource: arn(logs[0]),
+          },
+          ...statements,
+        ],
+        Version: '2012-10-17',
       });
     }
+
+    it('pre sign-up: its logs only', () => {
+      expectStatements('PreSignUp', []);
+    });
+
+    it('inbound federation: read the rules, write moderated channels', () => {
+      const teams = tableId(synthesize(), TEAMS_TABLE_NAME);
+      expectStatements('InboundFederation', [
+        {
+          Action: 'dynamodb:Query',
+          Effect: 'Allow',
+          Resource: index(teams, 'gsi2'),
+        },
+        {
+          Action: 'dynamodb:PutItem',
+          Condition: {
+            'ForAllValues:StringLike': {'dynamodb:LeadingKeys': ['USER#*']},
+          },
+          Effect: 'Allow',
+          Resource: arn(teams),
+        },
+      ]);
+    });
+
+    it('pre token generation: read the allowlist and teams', () => {
+      const template = synthesize();
+      const allowlist = tableId(template, ALLOWLIST_TABLE_NAME);
+      const teams = tableId(template, TEAMS_TABLE_NAME);
+      expectStatements('PreTokenGeneration', [
+        {
+          Action: 'dynamodb:GetItem',
+          Effect: 'Allow',
+          Resource: arn(allowlist),
+        },
+        {
+          Action: ['dynamodb:GetItem', 'dynamodb:BatchGetItem'],
+          Effect: 'Allow',
+          Resource: arn(teams),
+        },
+        {
+          Action: 'dynamodb:Query',
+          Effect: 'Allow',
+          Resource: [index(teams, 'gsi1'), index(teams, 'gsi2')],
+        },
+      ]);
+    });
   });
 });
+
+/** The logical ID of the trigger function `name`. */
+function functionId(template: Template, name: string): string {
+  return idOf(template, 'AWS::Lambda::Function', {
+    Role: {
+      'Fn::GetAtt': [
+        Match.stringLikeRegexp(`^SignInTriggers${name}Role`),
+        'Arn',
+      ],
+    },
+  });
+}
+
+/** The logical ID of the table named `name`. */
+function tableId(template: Template, name: string): string {
+  return idOf(template, 'AWS::DynamoDB::Table', {TableName: name});
+}
