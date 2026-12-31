@@ -7,10 +7,11 @@ tokens. The first customer is a Java MCP server; `README.md` covers the design.
 ## Layout
 
 ```
-cdk/    CDK app (TypeScript): the IdentityProvider stack, and lambda/ for the sign-in triggers.
+cdk/    CDK app (TypeScript): the IdentityProvider stack, lambda/ for the sign-in triggers and the
+        Twitch team sync, scripts/ for managing teams.
         cdk/AGENTS.md has the CDK instructions
 java/   Gradle project (Java 25): verifier/, the iss-keyed access token verifier library
-docs/   by-hand setup: Google Workspace and Twitch sign-in, the MCP connectors, the deploy role
+docs/   by-hand setup: Google Workspace and Twitch sign-in, teams, the MCP connectors, the deploy role
 ```
 
 ## Check your work
@@ -39,8 +40,9 @@ Actions logs are public: keep the AWS account ID out of both.
   for an unlisted issuer. A user is `(iss, sub)`, never `sub` alone.
 - IAM grants stay least-privilege and are asserted exactly in the tests.
 - Never log or print tokens, client secrets or keys, or pass them as command-line arguments.
-- Sign-in is through Google (limited to our Workspace) or Twitch (limited to the allowlist table,
-  checked by the sign-in triggers): no local users or passwords, self sign-up off. Providers are
+- Sign-in is through Google (limited to our Workspace) or Twitch (limited to the allowlist table
+  or a team, checked by the pre token generation trigger): no local users or passwords, self
+  sign-up off. Providers are
   listed once, in `cdk/lambda/sign_in_providers.ts`. Their credentials live in the Secrets
   Manager secrets `identity-provider/google-oauth` and `identity-provider/twitch-oauth`; the CDK
   refers to them by name only. The allowlist's entries stay out of the repository.
@@ -49,6 +51,13 @@ Actions logs are public: keep the AWS account ID out of both.
   to every other provider's users.
 - Tokens carry the upstream identity as `idp_iss` and `idp_sub`, added by the pre token
   generation trigger. The triggers run on every sign-in: a bug in them locks everyone out.
+- Teams (`docs/teams.md`) live in the `identity-provider-teams` table, changed only with
+  `cdk/scripts/teams.ts`. A team's ID is a UUIDv7 and never changes; only its friendly name does.
+  Team scopes are `https://helios-control.services.kenley.tv/team/<team ID>`; read and write
+  levels are set on devices in helios-cloud, never here. Twitch facts older than 8 hours don't
+  count, and failures leave people off teams, never on them. The inbound federation trigger never
+  fails a sign-in and never stores Twitch's token. Team IDs, explicit members and canary users
+  stay out of the repository.
 - TypeScript: Google style (gts), named exports, `snake_case` files, TypeScript 6.0 until
   typescript-eslint supports 7. Java: Google Java Style, Dagger for dependency injection,
   JUnit, JaCoCo and Mockito.

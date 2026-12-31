@@ -17,23 +17,14 @@ import {
 import type {UserPool} from 'aws-cdk-lib/aws-cognito';
 import type {Construct} from 'constructs';
 
+import {
+  HELIOS_CONTROL_SCOPES,
+  HELIOS_CONTROL_URL,
+} from '../lambda/helios_control';
 import {MCP_SCOPE_NAME, MCP_SERVER_URL} from '../lambda/mcp_server';
 
 export {MCP_SCOPE_NAME, MCP_SERVER_URL};
-
-/**
- * The Helios Control API's resource identifier, and the `aud` of the access
- * tokens issued for it. A stable name for the API, not where it's served:
- * nothing needs to answer at this URL. Changing it invalidates every token
- * issued for it.
- */
-export const HELIOS_CONTROL_URL = 'https://helios-control.services.kenley.tv';
-
-/** The Helios Control API's scopes: reading devices, and changing them. */
-export const HELIOS_CONTROL_SCOPES = {
-  read: 'View Helios devices, their streams and Wi-Fi networks',
-  write: "Change Helios devices' streams and Wi-Fi networks",
-} as const;
+export {HELIOS_CONTROL_SCOPES, HELIOS_CONTROL_URL};
 
 /** What the resource servers stack needs from the user pool stack. */
 export interface ResourceServersStackProps extends NestedStackProps {

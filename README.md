@@ -36,9 +36,14 @@ token generation trigger refuses that scope to anyone but Google users, so only 
 Workspace reach the MCP server. Adding the connectors is in
 [docs/mcp-connectors.md](docs/mcp-connectors.md).
 
-Sign-in is through Google, limited to our Google Workspace, or Twitch, limited to an allowlist. The
-one-time setup for each is in [docs/google-workspace-setup.md](docs/google-workspace-setup.md) and
+Sign-in is through Google, limited to our Google Workspace, or Twitch, limited to an allowlist and
+teams. The one-time setup for each is in
+[docs/google-workspace-setup.md](docs/google-workspace-setup.md) and
 [docs/twitch-setup.md](docs/twitch-setup.md).
+
+Teams are groups of people, by rule or by hand, that Helios devices grant access to. Tokens for
+the Helios Control API carry a scope per team the person is on. Managing them is in
+[docs/teams.md](docs/teams.md).
 
 ## Build
 

@@ -85,12 +85,15 @@ export function upstreamOf(userName: string): Upstream | undefined {
 
 /**
  * The upstream identity of a user who may sign in, or `undefined` if they
- * may not. `scopes` are the scopes the tokens are for, when known.
+ * may not. `scopes` are the scopes the tokens are for, when known. A user of
+ * an allowlisted provider may also sign in if `onTeam` says they're on a team
+ * (P0, owner 2026-12-30); it's asked only when the allowlist says no.
  */
 export async function allowedUpstream(
   userName: string,
   allowlist: Allowlist,
   scopes: readonly string[] = [],
+  onTeam: (upstream: Upstream) => Promise<boolean> = async () => false,
 ): Promise<Upstream | undefined> {
   const upstream = upstreamOf(userName);
   if (upstream === undefined) {
@@ -104,7 +107,8 @@ export async function allowedUpstream(
   }
   if (
     upstream.provider.allowlisted &&
-    !(await allowlist.allows(upstream.provider.issuer, upstream.sub))
+    !(await allowlist.allows(upstream.provider.issuer, upstream.sub)) &&
+    !(await onTeam(upstream))
   ) {
     return undefined;
   }

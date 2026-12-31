@@ -30,6 +30,7 @@ import type {Construct} from 'constructs';
 
 import {TWITCH} from '../lambda/sign_in_providers';
 import {SignInTriggers} from './sign_in_triggers';
+import {Teams} from './teams';
 
 /** The user pool's name. */
 export const USER_POOL_NAME = 'identity-provider';
@@ -64,6 +65,13 @@ export const GOOGLE_SCOPES = ['openid', 'email', 'profile'];
  */
 export const TWITCH_OAUTH_SECRET_NAME = 'identity-provider/twitch-oauth';
 
+/**
+ * The Twitch scopes Cognito asks for: `openid`, and the channels the user
+ * moderates, which the inbound federation trigger reads for moderator rules
+ * (LLD 16, section 7.1).
+ */
+export const TWITCH_SCOPES = ['openid', 'user:read:moderated_channels'];
+
 /** The nested stack for the user pool, its domain and its sign-in. */
 export class UserPoolStack extends NestedStack {
   /** The user pool. */
@@ -74,6 +82,8 @@ export class UserPoolStack extends NestedStack {
   readonly google: UserPoolIdentityProviderGoogle;
   /** Sign-in through Twitch, for allowlisted users. */
   readonly twitch: UserPoolIdentityProviderOidc;
+  /** The teams table and the Twitch team sync. */
+  readonly teams: Teams;
   /** The triggers that enforce the allowlist and add the upstream claims. */
   readonly triggers: SignInTriggers;
 
@@ -132,14 +142,18 @@ export class UserPoolStack extends NestedStack {
       issuerUrl: TWITCH.issuer,
       clientId: twitchOAuth('clientId').unsafeUnwrap(),
       clientSecret: twitchOAuth('clientSecret').unsafeUnwrap(),
-      // Twitch's only scope. Its email and username come only with a `claims`
-      // request parameter, which Cognito doesn't send, so Cognito gets just
-      // the Twitch user ID.
-      scopes: ['openid'],
+      // Twitch's email and username come only with a `claims` request
+      // parameter, which Cognito doesn't send, so Cognito gets just the
+      // Twitch user ID.
+      scopes: TWITCH_SCOPES,
     });
 
+    this.teams = new Teams(this, 'Teams', {
+      twitchSecretName: TWITCH_OAUTH_SECRET_NAME,
+    });
     this.triggers = new SignInTriggers(this, 'SignInTriggers', {
       userPool: this.userPool,
+      teams: this.teams.table,
     });
   }
 

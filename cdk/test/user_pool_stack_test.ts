@@ -15,7 +15,7 @@ function synthesize(): Template {
 }
 
 describe('UserPoolStack', () => {
-  it('holds only the user pool, its domain and its sign-in', () => {
+  it('holds only the user pool, its domain, its sign-in and its teams', () => {
     const resources: Record<string, {Type: string}> =
       synthesize().toJSON()['Resources'];
     expect(
@@ -28,14 +28,26 @@ describe('UserPoolStack', () => {
       'AWS::Cognito::UserPoolIdentityProvider',
       'AWS::Cognito::UserPoolIdentityProvider',
       'AWS::DynamoDB::Table',
+      'AWS::DynamoDB::Table',
+      'AWS::Events::Rule',
+      'AWS::IAM::Policy',
+      'AWS::IAM::Policy',
       'AWS::IAM::Policy',
       'AWS::IAM::Policy',
       'AWS::IAM::Role',
       'AWS::IAM::Role',
+      'AWS::IAM::Role',
+      'AWS::IAM::Role',
+      'AWS::Lambda::Function',
+      'AWS::Lambda::Function',
       'AWS::Lambda::Function',
       'AWS::Lambda::Function',
       'AWS::Lambda::Permission',
       'AWS::Lambda::Permission',
+      'AWS::Lambda::Permission',
+      'AWS::Lambda::Permission',
+      'AWS::Logs::LogGroup',
+      'AWS::Logs::LogGroup',
       'AWS::Logs::LogGroup',
       'AWS::Logs::LogGroup',
     ]);
@@ -116,7 +128,7 @@ describe('UserPoolStack', () => {
         ProviderDetails: {
           client_id: resolve('clientId'),
           client_secret: resolve('clientSecret'),
-          authorize_scopes: 'openid',
+          authorize_scopes: 'openid user:read:moderated_channels',
           attributes_request_method: 'GET',
           oidc_issuer: 'https://id.twitch.tv/oauth2',
         },
