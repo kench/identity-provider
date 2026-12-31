@@ -263,12 +263,15 @@ export class AppClientsStack extends NestedStack {
       [CLAUDE_CALLBACK_URL],
       CLAUDE_CIMD_URL_PATTERNS,
     );
+    // ChatGPT asks for `openid email` besides the MCP scope, and Cognito
+    // refuses the whole request (`invalid_scope`) if any scope isn't allowed.
     this.chatGpt = this.mcpClient(
       props,
       'ChatGpt',
       'chatgpt',
       CHATGPT_CALLBACK_URLS,
       CHATGPT_CIMD_URL_PATTERNS,
+      [OAuthScope.EMAIL],
     );
   }
 
@@ -283,6 +286,10 @@ export class AppClientsStack extends NestedStack {
    * `callbackUrls` as its redirects) or the URL of its vendor's client ID
    * metadata document, matching one of `cimdUrlPatterns`: Cognito then uses
    * this client's settings with the document's redirects.
+   *
+   * `extraScopes` are OpenID Connect scopes the connector asks for besides
+   * `openid` and the MCP scope. They don't widen what its tokens can reach:
+   * the MCP server checks for the MCP scope.
    */
   private mcpClient(
     props: AppClientsStackProps,
@@ -290,6 +297,7 @@ export class AppClientsStack extends NestedStack {
     name: string,
     callbackUrls: string[],
     cimdUrlPatterns: string[],
+    extraScopes: OAuthScope[] = [],
   ): UserPoolClient {
     const client = new UserPoolClient(this, id, {
       userPool: props.userPool,
@@ -300,7 +308,11 @@ export class AppClientsStack extends NestedStack {
         flows: {authorizationCodeGrant: true},
         // A plain string from the constant identifier, so this stack doesn't
         // take a reference to the resource servers' (it depends on it instead).
-        scopes: [OAuthScope.OPENID, OAuthScope.custom(MCP_SCOPE)],
+        scopes: [
+          OAuthScope.OPENID,
+          ...extraScopes,
+          OAuthScope.custom(MCP_SCOPE),
+        ],
         callbackUrls,
       },
       preventUserExistenceErrors: true,

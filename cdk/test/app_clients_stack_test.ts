@@ -119,17 +119,23 @@ describe('AppClientsStack', () => {
   });
 
   it.each([
-    ['claude', ['https://claude.ai/api/mcp/auth_callback']],
+    [
+      'claude',
+      ['https://claude.ai/api/mcp/auth_callback'],
+      ['openid', `${MCP_SERVER_URL}/mcp`],
+    ],
     [
       'chatgpt',
       [
         'https://chatgpt.com/connector_platform_oauth_redirect',
         'https://chatgpt.com/connector/oauth/RRebkmnWMIMl',
       ],
+      // ChatGPT asks for `openid email` besides the MCP scope.
+      ['openid', 'email', `${MCP_SERVER_URL}/mcp`],
     ],
   ])(
     'lets %s sign in to the MCP server through Google only',
-    (clientName, callbackUrls) => {
+    (clientName, callbackUrls, scopes) => {
       expect([CLAUDE_CALLBACK_URL, ...CHATGPT_CALLBACK_URLS]).toContain(
         callbackUrls[0],
       );
@@ -140,7 +146,7 @@ describe('AppClientsStack', () => {
         ExplicitAuthFlows: Match.exact([]),
         AllowedOAuthFlowsUserPoolClient: true,
         AllowedOAuthFlows: ['code'],
-        AllowedOAuthScopes: ['openid', `${MCP_SERVER_URL}/mcp`],
+        AllowedOAuthScopes: Match.exact(scopes),
         CallbackURLs: callbackUrls,
         LogoutURLs: Match.absent(),
         PreventUserExistenceErrors: 'ENABLED',
