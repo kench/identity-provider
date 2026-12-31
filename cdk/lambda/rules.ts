@@ -4,7 +4,7 @@
  *
  * ```json
  * {"any": [
- *   {"twitchModerator": "86052737", "includeBroadcaster": true},
+ *   {"twitchModerator": "12345", "includeBroadcaster": true},
  *   {"twitchTeam": "3685"}
  * ]}
  * ```
