@@ -2,7 +2,8 @@
 
 Claude and ChatGPT reach the MCP server as custom connectors. Each has its own app client in the
 user pool (`claude` and `chatgpt`): public (no secret), authorization code grant with PKCE, the MCP
-server's scope only, and **Google sign-in only**. The pre token generation trigger also refuses the
+server's scope (plus `openid`, and `email` for ChatGPT, which asks for it), and **Google sign-in
+only**. The pre token generation trigger also refuses the
 MCP scope to anyone who didn't sign in through Google. Google sign-in is limited to our Workspace
 (see [google-workspace-setup.md](google-workspace-setup.md)), so only Workspace accounts get
 tokens for the MCP server.
@@ -26,7 +27,7 @@ the WAF exists. Each connector identifies itself one of two ways:
   its published metadata document as its client ID. A CIMD policy on each app client accepts only
   that vendor's URLs (`CLAUDE_CIMD_URL_PATTERNS` and `CHATGPT_CIMD_URL_PATTERNS` in
   `cdk/lib/app_clients_stack.ts`), and Cognito then signs the person in with that app client's
-  settings: Google only, the MCP scope only. It takes the redirect from the document, so nothing
+  settings: Google only, the same scopes. It takes the redirect from the document, so nothing
   needs entering.
 - **The app client's ID, the fallback.** You enter `ClaudeClientId` or `ChatGptClientId` from the
   deploy run's outputs (they aren't secrets), and the redirect must be one of the app client's
