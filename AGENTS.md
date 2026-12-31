@@ -56,8 +56,9 @@ Actions logs are public: keep the AWS account ID out of both.
   Team scopes are `https://helios-control.services.kenley.tv/team/<team ID>`; read and write
   levels are set on devices in helios-cloud, never here. Twitch facts older than 8 hours don't
   count, and failures leave people off teams, never on them. The inbound federation trigger never
-  fails a sign-in and never stores Twitch's token. Team IDs, explicit members and canary users
-  stay out of the repository.
+  fails a sign-in and never stores Twitch's token. Team IDs, explicit members, canary users and
+  the Twitch channels that rules name (names or IDs) stay out of the repository, its
+  pull requests and anything else public; examples use placeholder IDs.
 - TypeScript: Google style (gts), named exports, `snake_case` files, TypeScript 6.0 until
   typescript-eslint supports 7. Java: Google Java Style, Dagger for dependency injection,
   JUnit, JaCoCo and Mockito.

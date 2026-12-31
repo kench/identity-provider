@@ -44,8 +44,8 @@ async function p0(dynamo: FakeDynamo) {
   await rule(workspace, {claim: 'idp_iss', eq: GOOGLE.issuer});
   await rule(moderators, {
     any: [
-      {twitchModerator: '86052737', includeBroadcaster: true},
-      {twitchModerator: '257682042', includeBroadcaster: true},
+      {twitchModerator: '12345', includeBroadcaster: true},
+      {twitchModerator: '67890', includeBroadcaster: true},
     ],
   });
   await rule(soba, {twitchTeam: '3685'});
@@ -99,7 +99,7 @@ describe('TableTeams', () => {
 
   it('puts the broadcasters in Channel moderators', async () => {
     const {moderators} = await p0(dynamo);
-    for (const sub of ['86052737', '257682042']) {
+    for (const sub of ['12345', '67890']) {
       expect(await teams.teamsOf(twitch(sub))).toEqual([
         {id: moderators, name: 'Channel moderators'},
       ]);
@@ -108,7 +108,7 @@ describe('TableTeams', () => {
 
   it('puts moderators in Channel moderators while the check is fresh', async () => {
     const {moderators} = await p0(dynamo);
-    await teams.putModeratedChannels('111', ['257682042']);
+    await teams.putModeratedChannels('111', ['67890']);
     expect(await teams.teamsOf(twitch('111'))).toEqual([
       {id: moderators, name: 'Channel moderators'},
     ]);
@@ -189,7 +189,7 @@ describe('TableTeams', () => {
     const admin = new TeamsAdmin(dynamo.client, TABLE, () => NOW);
     await admin.addMember(soba, `${TWITCH.issuer}#555`);
     sync(dynamo, '3685', ['555'], NOW);
-    await teams.putModeratedChannels('555', ['86052737']);
+    await teams.putModeratedChannels('555', ['12345']);
     dynamo.pageSize = 1;
     expect((await teams.teamsOf(twitch('555'))).length).toBe(2);
   });
@@ -242,9 +242,7 @@ describe('TableTeams', () => {
 
   it('lists the channels moderator rules name', async () => {
     await p0(dynamo);
-    expect(await teams.ruleChannels()).toEqual(
-      new Set(['86052737', '257682042']),
-    );
+    expect(await teams.ruleChannels()).toEqual(new Set(['12345', '67890']));
   });
 });
 

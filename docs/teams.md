@@ -29,7 +29,7 @@ A rule is JSON. A person is on the team if any of its enabled rules matches them
 | `{"claim": "email", "endsWith": "@kenley.tv"}` | verified emails in that domain (`eq`, `endsWith` or `in`; claims `idp_iss`, `idp_sub`, `email`) |
 | `{"user": ["<iss>#<sub>", …]}` | the people listed |
 | `{"twitchTeam": "3685"}` | members of the Twitch team with that ID |
-| `{"twitchModerator": "86052737", "includeBroadcaster": true}` | moderators of that channel, and the broadcaster |
+| `{"twitchModerator": "12345", "includeBroadcaster": true}` | moderators of that channel, and the broadcaster |
 | `{"all": [rule, …]}`, `{"any": [rule, …]}`, `{"not": rule}` | combinations |
 
 Twitch teams and channels are by ID, never by name: names can change. Find an ID with the Twitch
@@ -90,14 +90,15 @@ helios-cloud needs them.
 
    Its ID is helios-cloud's `ADMIN_TEAM_ID`.
 
-2. **Channel moderators**, the moderators and broadcasters of StephOfAnime (86052737) and
-   CathyCat_TV (257682042). helios-cloud gives it write access to the Orange Pi.
+2. **Channel moderators**, the moderators and broadcasters of the channels the owner chose
+   (their Twitch user IDs are kept out of this repository). helios-cloud gives it write access
+   to the Orange Pi.
 
    ```sh
    npx tsx scripts/teams.ts create --name "Channel moderators"
    npx tsx scripts/teams.ts add-rule --team <Channel moderators ID> --rule '{"any": [
-     {"twitchModerator": "86052737", "includeBroadcaster": true},
-     {"twitchModerator": "257682042", "includeBroadcaster": true}]}'
+     {"twitchModerator": "<channel ID>", "includeBroadcaster": true},
+     {"twitchModerator": "<other channel ID>", "includeBroadcaster": true}]}'
    ```
 
 3. **SOBA**, the members of the Twitch team soba (3685), with no devices for now:

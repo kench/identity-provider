@@ -24,7 +24,7 @@ function event(
   };
 }
 
-function fakeTeams(channels: string[] = ['86052737', '257682042']) {
+function fakeTeams(channels: string[] = ['12345', '67890']) {
   const stored: {sub: string; channels: string[]}[] = [];
   const teams: Teams = {
     teamsOf: async () => [],
@@ -58,14 +58,14 @@ beforeEach(() => {
 describe('inbound federation trigger', () => {
   it('stores the rule channels a Twitch user moderates', async () => {
     const {teams, stored} = fakeTeams();
-    const twitch = moderating(['257682042', '42']);
+    const twitch = moderating(['67890', '42']);
     const trigger = inboundFederation(
       () => teams,
       () => 'on',
       twitch,
     );
     const result = await trigger(event('Twitch'));
-    expect(stored).toEqual([{sub: '111', channels: ['257682042']}]);
+    expect(stored).toEqual([{sub: '111', channels: ['67890']}]);
     expect(result.response).toEqual({userAttributesToMap: {}});
     const [request] = twitch.requests;
     expect(request.url.searchParams.get('user_id')).toBe('111');
@@ -89,7 +89,7 @@ describe('inbound federation trigger', () => {
 
   it('only logs in log mode, never the token', async () => {
     const {teams, stored} = fakeTeams();
-    const twitch = moderating(['257682042']);
+    const twitch = moderating(['67890']);
     for (const mode of ['log', undefined]) {
       const trigger = inboundFederation(
         () => teams,

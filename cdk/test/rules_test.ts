@@ -25,15 +25,15 @@ const googleUser: Facts = {
   email: 'me@kenley.tv',
   emailVerified: true,
   twitchTeams: new Set(['3685']),
-  moderatedChannels: new Set(['86052737']),
+  moderatedChannels: new Set(['12345']),
 };
 
 /** The P0 rules (LLD 16). */
 const KENLEY_WORKSPACE = {claim: 'idp_iss', eq: GOOGLE.issuer};
 const CHANNEL_MODERATORS = {
   any: [
-    {twitchModerator: '86052737', includeBroadcaster: true},
-    {twitchModerator: '257682042', includeBroadcaster: true},
+    {twitchModerator: '12345', includeBroadcaster: true},
+    {twitchModerator: '67890', includeBroadcaster: true},
   ],
 };
 const SOBA = {twitchTeam: '3685'};
@@ -46,8 +46,8 @@ describe('parseRule', () => {
     {all: [{claim: 'email', endsWith: '@kenley.tv'}, {not: SOBA}]},
     {claim: 'idp_sub', in: ['1', '2']},
     {user: [`${TWITCH.issuer}#111`]},
-    {twitchModerator: '86052737'},
-    {twitchModerator: '86052737', includeBroadcaster: false},
+    {twitchModerator: '12345'},
+    {twitchModerator: '12345', includeBroadcaster: false},
   ])('keeps %j as it is', rule => {
     expect(parseRule(rule)).toEqual(rule);
   });
@@ -97,18 +97,18 @@ describe('matches', () => {
   it('puts moderators and broadcasters of either channel in the team', () => {
     const rule = parseRule(CHANNEL_MODERATORS);
     expect(
-      matches(rule, twitchUser({moderatedChannels: new Set(['257682042'])})),
+      matches(rule, twitchUser({moderatedChannels: new Set(['67890'])})),
     ).toBe(true);
-    expect(matches(rule, twitchUser({sub: '86052737'}))).toBe(true);
-    expect(matches(rule, twitchUser({sub: '257682042'}))).toBe(true);
+    expect(matches(rule, twitchUser({sub: '12345'}))).toBe(true);
+    expect(matches(rule, twitchUser({sub: '67890'}))).toBe(true);
     expect(
       matches(rule, twitchUser({moderatedChannels: new Set(['42'])})),
     ).toBe(false);
   });
 
   it('leaves broadcasters out unless the rule includes them', () => {
-    const rule = parseRule({twitchModerator: '86052737'});
-    expect(matches(rule, twitchUser({sub: '86052737'}))).toBe(false);
+    const rule = parseRule({twitchModerator: '12345'});
+    expect(matches(rule, twitchUser({sub: '12345'}))).toBe(false);
   });
 
   it('puts Twitch team members in SOBA', () => {
@@ -170,7 +170,7 @@ describe('the Twitch facts a rule needs', () => {
   });
 
   it('lists the moderated channels', () => {
-    expect(moderatedChannelsIn(rule)).toEqual(['86052737', '257682042']);
+    expect(moderatedChannelsIn(rule)).toEqual(['12345', '67890']);
   });
 
   it('lists the Twitch teams', () => {
