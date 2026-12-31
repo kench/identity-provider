@@ -47,10 +47,11 @@ export const LOG_GROUP_PREFIX = '/identity-provider/';
 
 /**
  * Whether the inbound federation trigger asks Twitch for moderated channels
- * (`on`) or only logs that it ran (`log`). Its first deploy is `log`, which
- * shows that the trigger works on the Essentials plan (LLD 16, section 7.5).
+ * (`on`) or only logs that it ran (`log`). Its first deploy was `log`, which
+ * showed that the trigger works on the Essentials plan (LLD 16, section 7.5).
+ * Set it back to `log` to stop asking Twitch.
  */
-export const MODERATED_CHANNELS_MODE: 'log' | 'on' = 'log';
+export const MODERATED_CHANNELS_MODE: 'log' | 'on' = 'on';
 
 /** What the triggers need. */
 export interface SignInTriggersProps {
