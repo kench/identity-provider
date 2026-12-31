@@ -114,5 +114,5 @@ npx tsx scripts/teams.ts team-scopes --mode canary --canary 'https://accounts.go
 npx tsx scripts/teams.ts team-scopes --mode on
 ```
 
-Moderators are only on Channel moderators once `MODERATED_CHANNELS_MODE` is `on` and deployed.
-Turn it on after the inbound federation trigger's log shows it runs on Twitch sign-ins.
+`MODERATED_CHANNELS_MODE` is `on`, so moderators join Channel moderators at their next Twitch
+sign-in. Its first deploy was `log`, to show the trigger runs on Twitch sign-ins.

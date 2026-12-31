@@ -76,8 +76,8 @@ describe('SignInTriggers', () => {
     }
   });
 
-  it('starts reading moderated channels in log-only mode', () => {
-    expect(MODERATED_CHANNELS_MODE).toBe('log');
+  it('reads moderated channels at Twitch sign-in', () => {
+    expect(MODERATED_CHANNELS_MODE).toBe('on');
   });
 
   it('configures each function to answer within Cognito’s limit', () => {
@@ -88,7 +88,7 @@ describe('SignInTriggers', () => {
       PreSignUp: undefined,
       InboundFederation: {
         TEAMS_TABLE: {Ref: teams},
-        MODERATED_CHANNELS_MODE: 'log',
+        MODERATED_CHANNELS_MODE: 'on',
       },
       PreTokenGeneration: {
         ALLOWLIST_TABLE: {Ref: allowlist},
