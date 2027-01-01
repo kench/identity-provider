@@ -183,14 +183,75 @@ describe('inbound federation trigger', () => {
       );
     });
 
-    it('when Twitch answers 401', async () => {
+    it('when Twitch answers 401, logging what it says of the token', async () => {
       const {teams, stored} = fakeTeams();
+      const twitch = fakeTwitch({
+        '/helix/moderation/channels': () => ({
+          status: 401,
+          body: {message: 'Missing scope: user:read:moderated_channels'},
+        }),
+        '/oauth2/validate': () => ({
+          body: {
+            client_id: 'twitch-client',
+            login: 'someone',
+            scopes: ['openid'],
+            user_id: '111',
+            expires_in: 3600,
+          },
+        }),
+      });
+      await expectNoFailure(teams, twitch, event('Twitch'));
+      expect(stored).toEqual([]);
+      const lines = logs.slice(1).map(line => JSON.parse(line));
+      expect(lines).toEqual([
+        {
+          message: 'Twitch token refused',
+          scopes: ['openid'],
+          clientIdMatches: true,
+          userIdMatches: true,
+          expiresIn: 3600,
+        },
+        {
+          message: 'moderated channels not checked',
+          provider: 'Twitch',
+          error:
+            'Error: Twitch Get Moderated Channels answered 401: ' +
+            'Missing scope: user:read:moderated_channels',
+        },
+      ]);
+      expect(logs.join()).not.toContain('someone');
+      expect(twitch.requests[1].init.signal).toBe(
+        twitch.requests[0].init.signal,
+      );
+    });
+
+    it('when Twitch answers 401 and the token check fails too', async () => {
+      const {teams} = fakeTeams();
       await expectNoFailure(
         teams,
-        fakeTwitch({'/helix/moderation/channels': () => ({status: 401})}),
+        fakeTwitch({
+          '/helix/moderation/channels': () => ({status: 401}),
+          '/oauth2/validate': () => ({
+            status: 401,
+            body: {message: 'invalid access token'},
+          }),
+        }),
         event('Twitch'),
       );
-      expect(stored).toEqual([]);
+      expect(JSON.parse(logs[1])).toEqual({
+        message: 'Twitch token refused',
+        validateError:
+          'Error: Twitch Validate Token answered 401: invalid access token',
+      });
+    });
+
+    it('without a token check when Twitch answers 500', async () => {
+      const {teams} = fakeTeams();
+      const twitch = fakeTwitch({
+        '/helix/moderation/channels': () => ({status: 500}),
+      });
+      await expectNoFailure(teams, twitch, event('Twitch'));
+      expect(twitch.requests).toHaveLength(1);
     });
 
     it("when Twitch's ID token has no aud", async () => {
