@@ -1,6 +1,7 @@
 import {Match, Template} from 'aws-cdk-lib/assertions';
 
 import {TEAMS_TABLE_NAME} from '../lambda/teams_items';
+import {TWITCH_OAUTH_SECRET_NAME} from '../lib/user_pool_stack';
 import {
   ALLOWLIST_TABLE_NAME,
   MODERATED_CHANNELS_MODE,
@@ -89,6 +90,8 @@ describe('SignInTriggers', () => {
       InboundFederation: {
         TEAMS_TABLE: {Ref: teams},
         MODERATED_CHANNELS_MODE: 'on',
+        // Our Twitch app's client ID, from the secret the provider uses.
+        TWITCH_CLIENT_ID: `{{resolve:secretsmanager:${TWITCH_OAUTH_SECRET_NAME}:SecretString:clientId::}}`,
       },
       PreTokenGeneration: {
         ALLOWLIST_TABLE: {Ref: allowlist},

@@ -17,7 +17,9 @@
  * the ID token's, to tell a missing scope from a wrong client or user.
  *
  * `MODERATED_CHANNELS_MODE` is `log` (the first deploy: log only that it ran)
- * or `on`.
+ * or `on`. `TWITCH_CLIENT_ID` is our Twitch app's client ID, which Twitch
+ * needs with the user's token. The `aud` Cognito passes on from Twitch's ID
+ * token isn't it: Twitch answers "Client ID and OAuth token do not match".
  */
 
 import type {InboundFederationTriggerEvent} from 'aws-lambda';
@@ -31,18 +33,25 @@ import type {Fetch, ModeratedChannels} from './twitch';
 /** The environment variable that turns the Twitch check on. */
 export const MODERATED_CHANNELS_MODE_ENV = 'MODERATED_CHANNELS_MODE';
 
+/** The environment variable that holds our Twitch app's client ID. */
+export const TWITCH_CLIENT_ID_ENV = 'TWITCH_CLIENT_ID';
+
 /** How long Twitch gets, in all, within Cognito's 5 seconds. */
 export const TWITCH_BUDGET_MS = 3000;
 
-/** The trigger, with the teams table, the mode and `fetch`. */
+/**
+ * The trigger, with the teams table, the mode, `fetch` and our Twitch app's
+ * client ID.
+ */
 export function inboundFederation(
   teams: () => Teams,
   mode: () => string | undefined,
   fetch: Fetch,
+  clientId: () => string | undefined,
 ) {
   return async (event: InboundFederationTriggerEvent) => {
     try {
-      await check(event, teams, mode() === 'on', fetch);
+      await check(event, teams, mode() === 'on', fetch, clientId);
     } catch (error) {
       console.error(
         JSON.stringify({
@@ -62,6 +71,7 @@ async function check(
   teams: () => Teams,
   on: boolean,
   fetch: Fetch,
+  twitchClientId: () => string | undefined,
 ): Promise<void> {
   const {providerName, attributes} = event.request;
   const token = attributes.tokenResponse?.['access_token'];
@@ -76,11 +86,14 @@ async function check(
   if (!on || providerName !== TWITCH.name || !token) {
     return;
   }
-  // Twitch's ID token: `sub` is the user's Twitch ID, `aud` our client ID.
+  // Twitch's ID token: `sub` is the user's Twitch ID.
   const sub = attributes.idToken?.['sub'];
-  const clientId = attributes.idToken?.['aud'];
-  if (!sub || !clientId) {
-    throw new Error("Twitch's ID token has no sub or aud");
+  if (!sub) {
+    throw new Error("Twitch's ID token has no sub");
+  }
+  const clientId = twitchClientId();
+  if (!clientId) {
+    throw new Error(`${TWITCH_CLIENT_ID_ENV} is not set`);
   }
   const wanted = await teams().ruleChannels();
   if (wanted.size === 0) {
@@ -150,4 +163,5 @@ export const handler = inboundFederation(
   teamsTable,
   () => process.env[MODERATED_CHANNELS_MODE_ENV],
   (url, init) => fetch(url, init),
+  () => process.env[TWITCH_CLIENT_ID_ENV],
 );
