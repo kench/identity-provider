@@ -12,6 +12,10 @@
  * `{}`) and never fails: an exception here would break every federated
  * sign-in. A failure leaves the stored channels as they were, to age out.
  *
+ * When Twitch answers 401, it asks Twitch about the token (Validate Token)
+ * and logs the scopes it was granted and whether its client and user match
+ * the ID token's, to tell a missing scope from a wrong client or user.
+ *
  * `MODERATED_CHANNELS_MODE` is `log` (the first deploy: log only that it ran)
  * or `on`.
  */
@@ -21,8 +25,8 @@ import type {InboundFederationTriggerEvent} from 'aws-lambda';
 import {TWITCH} from './sign_in_providers';
 import {teamsTable} from './teams_table';
 import type {Teams} from './teams_store';
-import {moderatedChannels} from './twitch';
-import type {Fetch} from './twitch';
+import {TwitchError, moderatedChannels, tokenInfo} from './twitch';
+import type {Fetch, ModeratedChannels} from './twitch';
 
 /** The environment variable that turns the Twitch check on. */
 export const MODERATED_CHANNELS_MODE_ENV = 'MODERATED_CHANNELS_MODE';
@@ -82,12 +86,21 @@ async function check(
   if (wanted.size === 0) {
     return;
   }
-  const found = await moderatedChannels(fetch, {
-    userToken: token,
-    clientId,
-    userId: sub,
-    signal: AbortSignal.timeout(TWITCH_BUDGET_MS),
-  });
+  const signal = AbortSignal.timeout(TWITCH_BUDGET_MS);
+  let found: ModeratedChannels;
+  try {
+    found = await moderatedChannels(fetch, {
+      userToken: token,
+      clientId,
+      userId: sub,
+      signal,
+    });
+  } catch (error) {
+    if (error instanceof TwitchError && error.status === 401) {
+      await logTokenInfo(fetch, token, clientId, sub, signal);
+    }
+    throw error;
+  }
   const channels = [...found.channels].filter(channel => wanted.has(channel));
   await teams().putModeratedChannels(sub, channels);
   console.log(
@@ -98,6 +111,38 @@ async function check(
       truncated: found.truncated,
     }),
   );
+}
+
+/**
+ * Logs what Twitch says about a token it refused: its scopes and whether its
+ * client and user match, never the token or the IDs themselves.
+ */
+async function logTokenInfo(
+  fetch: Fetch,
+  token: string,
+  clientId: string,
+  sub: string,
+  signal: AbortSignal,
+): Promise<void> {
+  try {
+    const info = await tokenInfo(fetch, token, signal);
+    console.error(
+      JSON.stringify({
+        message: 'Twitch token refused',
+        scopes: info.scopes,
+        clientIdMatches: info.clientId === clientId,
+        userIdMatches: info.userId === sub,
+        expiresIn: info.expiresIn,
+      }),
+    );
+  } catch (error) {
+    console.error(
+      JSON.stringify({
+        message: 'Twitch token refused',
+        validateError: String(error),
+      }),
+    );
+  }
 }
 
 /** The deployed trigger. */

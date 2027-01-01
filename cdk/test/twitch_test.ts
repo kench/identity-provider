@@ -3,6 +3,7 @@ import {
   appAccessToken,
   moderatedChannels,
   teamMembers,
+  tokenInfo,
 } from '../lambda/twitch';
 
 import {fakeTwitch} from './fake_twitch';
@@ -68,6 +69,113 @@ describe('moderatedChannels', () => {
     );
     await call.catch((error: Error) =>
       expect(error.message).not.toContain('secret-token'),
+    );
+  });
+
+  it("keeps Twitch's error message", async () => {
+    const twitch = fakeTwitch({
+      '/helix/moderation/channels': () => ({
+        status: 401,
+        body: {
+          error: 'Unauthorized',
+          status: 401,
+          message: 'Missing scope: user:read:moderated_channels',
+        },
+      }),
+    });
+    const call = moderatedChannels(twitch, {
+      userToken: 'user-token',
+      clientId: 'c',
+      userId: '1',
+    });
+    await expect(call).rejects.toThrow(
+      'Twitch Get Moderated Channels answered 401: ' +
+        'Missing scope: user:read:moderated_channels',
+    );
+    await call.catch((error: TwitchError) =>
+      expect(error.detail).toBe('Missing scope: user:read:moderated_channels'),
+    );
+  });
+
+  it('drops an error message that holds the token', async () => {
+    const twitch = fakeTwitch({
+      '/helix/moderation/channels': () => ({
+        status: 401,
+        body: {message: 'bad token secret-token'},
+      }),
+    });
+    const call = moderatedChannels(twitch, {
+      userToken: 'secret-token',
+      clientId: 'c',
+      userId: '1',
+    });
+    await expect(call).rejects.toThrow(
+      new TwitchError('Get Moderated Channels', 401),
+    );
+    await call.catch((error: Error) =>
+      expect(error.message).not.toContain('secret-token'),
+    );
+  });
+
+  it('cuts a long error message', async () => {
+    const twitch = fakeTwitch({
+      '/helix/moderation/channels': () => ({
+        status: 400,
+        body: {message: 'x'.repeat(500)},
+      }),
+    });
+    await moderatedChannels(twitch, {
+      userToken: 't',
+      clientId: 'c',
+      userId: '1',
+    }).catch((error: TwitchError) => expect(error.detail).toHaveLength(200));
+    expect.assertions(1);
+  });
+});
+
+describe('tokenInfo', () => {
+  it("returns the token's client, user and scopes", async () => {
+    const twitch = fakeTwitch({
+      '/oauth2/validate': () => ({
+        body: {
+          client_id: 'client',
+          login: 'someone',
+          scopes: ['openid', 'user:read:moderated_channels', 7],
+          user_id: '111',
+          expires_in: 3600,
+        },
+      }),
+    });
+    expect(await tokenInfo(twitch, 'user-token')).toEqual({
+      clientId: 'client',
+      userId: '111',
+      scopes: ['openid', 'user:read:moderated_channels'],
+      expiresIn: 3600,
+    });
+    expect(twitch.requests[0].init.headers).toEqual({
+      Authorization: 'OAuth user-token',
+    });
+  });
+
+  it('copes with a body missing every field', async () => {
+    const twitch = fakeTwitch({'/oauth2/validate': () => ({body: {}})});
+    expect(await tokenInfo(twitch, 't')).toEqual({
+      clientId: undefined,
+      userId: undefined,
+      scopes: [],
+      expiresIn: undefined,
+    });
+  });
+
+  it("fails with Twitch's message for an invalid token", async () => {
+    const twitch = fakeTwitch({
+      '/oauth2/validate': () => ({
+        status: 401,
+        body: {status: 401, message: 'invalid access token'},
+      }),
+    });
+    await expect(tokenInfo(twitch, 'user-token')).rejects.toThrow(
+      'Twitch Validate Token answered 401: invalid access token',
     );
   });
 });

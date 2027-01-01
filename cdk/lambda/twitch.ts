@@ -1,6 +1,7 @@
 /**
  * @fileoverview The Twitch API calls the identity provider makes. Tokens are
- * sent only to Twitch, never logged, and never part of an error message.
+ * sent only to Twitch, never logged, and never part of an error message. A
+ * failed call's error carries the status and Twitch's own error message.
  */
 
 /** The part of `fetch` these calls use. */
@@ -8,15 +9,35 @@ export type Fetch = (url: string, init: RequestInit) => Promise<Response>;
 
 const HELIX = 'https://api.twitch.tv/helix';
 const TOKEN_URL = 'https://id.twitch.tv/oauth2/token';
+const VALIDATE_URL = 'https://id.twitch.tv/oauth2/validate';
 
-/** A Twitch API call that failed. */
+/** The longest part of Twitch's error message an error keeps. */
+const MAX_DETAIL = 200;
+
+/**
+ * A Twitch API call that failed, with the `message` of Twitch's error body
+ * when it had one.
+ */
 export class TwitchError extends Error {
   constructor(
     readonly call: string,
     readonly status: number,
+    readonly detail?: string,
   ) {
-    super(`Twitch ${call} answered ${status}`);
+    super(`Twitch ${call} answered ${status}${detail ? `: ${detail}` : ''}`);
   }
+}
+
+/** What Twitch says about a user access token (Validate Token). */
+export interface TokenInfo {
+  /** The client ID the token was issued to. */
+  readonly clientId?: string;
+  /** The user the token is for. */
+  readonly userId?: string;
+  /** The scopes the token was granted. */
+  readonly scopes: string[];
+  /** Seconds until the token expires. */
+  readonly expiresIn?: number;
 }
 
 /** The result of Get Moderated Channels. */
@@ -71,6 +92,41 @@ export async function moderatedChannels(
     }
   }
   return {channels, truncated: true};
+}
+
+/**
+ * What Twitch says about a user access token (Validate Token): the client,
+ * the user and the scopes it was granted. The token is sent only to Twitch.
+ */
+export async function tokenInfo(
+  fetch: Fetch,
+  token: string,
+  signal?: AbortSignal,
+): Promise<TokenInfo> {
+  const response = await fetch(VALIDATE_URL, {
+    headers: {Authorization: `OAuth ${token}`},
+    signal,
+  });
+  if (!response.ok) {
+    throw await failure('Validate Token', response, token);
+  }
+  const body = (await response.json()) as {
+    client_id?: unknown;
+    user_id?: unknown;
+    scopes?: unknown;
+    expires_in?: unknown;
+  };
+  return {
+    clientId: typeof body.client_id === 'string' ? body.client_id : undefined,
+    userId: typeof body.user_id === 'string' ? body.user_id : undefined,
+    scopes: Array.isArray(body.scopes)
+      ? body.scopes.filter(
+          (scope): scope is string => typeof scope === 'string',
+        )
+      : [],
+    expiresIn:
+      typeof body.expires_in === 'number' ? body.expires_in : undefined,
+  };
 }
 
 /** An app access token (client credentials grant). */
@@ -139,7 +195,29 @@ async function helix(
     signal,
   });
   if (!response.ok) {
-    throw new TwitchError(call, response.status);
+    throw await failure(call, response, token);
   }
   return response.json();
+}
+
+/**
+ * The error for a failed call, with the `message` of Twitch's JSON error body
+ * (cut to `MAX_DETAIL` characters), unless it's missing, unreadable or holds
+ * the token.
+ */
+async function failure(
+  call: string,
+  response: Response,
+  token: string,
+): Promise<TwitchError> {
+  let detail: string | undefined;
+  try {
+    const body = (await response.json()) as {message?: unknown};
+    if (typeof body.message === 'string' && !body.message.includes(token)) {
+      detail = body.message.slice(0, MAX_DETAIL);
+    }
+  } catch {
+    // Not JSON: the status alone.
+  }
+  return new TwitchError(call, response.status, detail);
 }
