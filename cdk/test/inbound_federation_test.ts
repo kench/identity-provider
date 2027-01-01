@@ -9,7 +9,8 @@ function event(
   providerName: string,
   attributes: InboundFederationTriggerEvent['request']['attributes'] = {
     tokenResponse: {access_token: 'user-token', token_type: 'bearer'},
-    idToken: {sub: '111', aud: 'twitch-client'},
+    // Not our client ID: the trigger mustn't use it.
+    idToken: {sub: '111', aud: 'not-our-client'},
   },
 ): InboundFederationTriggerEvent {
   return {
@@ -44,6 +45,8 @@ const moderating = (ids: string[]) =>
     }),
   });
 
+const clientId = () => 'twitch-client';
+
 let logs: string[];
 
 beforeEach(() => {
@@ -63,6 +66,7 @@ describe('inbound federation trigger', () => {
       () => teams,
       () => 'on',
       twitch,
+      clientId,
     );
     const result = await trigger(event('Twitch'));
     expect(stored).toEqual([{sub: '111', channels: ['67890']}]);
@@ -82,6 +86,7 @@ describe('inbound federation trigger', () => {
       () => teams,
       () => 'on',
       moderating([]),
+      clientId,
     );
     await trigger(event('Twitch'));
     expect(stored).toEqual([{sub: '111', channels: []}]);
@@ -95,6 +100,7 @@ describe('inbound federation trigger', () => {
         () => teams,
         () => mode,
         twitch,
+        clientId,
       );
       expect((await trigger(event('Twitch'))).response).toEqual({
         userAttributesToMap: {},
@@ -119,6 +125,7 @@ describe('inbound federation trigger', () => {
       () => teams,
       () => 'on',
       twitch,
+      clientId,
     );
     await trigger(event('Google'));
     expect(stored).toEqual([]);
@@ -132,6 +139,7 @@ describe('inbound federation trigger', () => {
       () => teams,
       () => 'on',
       twitch,
+      clientId,
     );
     await trigger(event('Twitch'));
     expect(stored).toEqual([]);
@@ -144,6 +152,7 @@ describe('inbound federation trigger', () => {
       () => teams,
       () => 'on',
       moderating([]),
+      clientId,
     );
     const result = await trigger(event('Twitch', {idToken: {sub: '111'}}));
     expect(stored).toEqual([]);
@@ -161,6 +170,7 @@ describe('inbound federation trigger', () => {
         () => teams,
         () => 'on',
         twitch,
+        clientId,
       );
       expect((await trigger(signIn)).response).toEqual({
         userAttributesToMap: {},
@@ -254,16 +264,35 @@ describe('inbound federation trigger', () => {
       expect(twitch.requests).toHaveLength(1);
     });
 
-    it("when Twitch's ID token has no aud", async () => {
+    it("when Twitch's ID token has no sub", async () => {
       const {teams, stored} = fakeTeams();
       await expectNoFailure(
         teams,
         moderating([]),
         event('Twitch', {
           tokenResponse: {access_token: 'user-token'},
-          idToken: {sub: '111'},
+          idToken: {aud: 'not-our-client'},
         }),
       );
+      expect(stored).toEqual([]);
+    });
+
+    it('when our Twitch client ID is not set', async () => {
+      const {teams, stored} = fakeTeams();
+      const twitch = moderating([]);
+      const trigger = inboundFederation(
+        () => teams,
+        () => 'on',
+        twitch,
+        () => undefined,
+      );
+      expect((await trigger(event('Twitch'))).response).toEqual({
+        userAttributesToMap: {},
+      });
+      expect(JSON.parse(logs[1])['error']).toBe(
+        'Error: TWITCH_CLIENT_ID is not set',
+      );
+      expect(twitch.requests).toEqual([]);
       expect(stored).toEqual([]);
     });
   });

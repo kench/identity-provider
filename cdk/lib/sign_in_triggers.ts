@@ -35,7 +35,10 @@ import {LogGroup, RetentionDays} from 'aws-cdk-lib/aws-logs';
 import {Construct} from 'constructs';
 
 import {ALLOWLIST_TABLE_ENV} from '../lambda/allowlist_table';
-import {MODERATED_CHANNELS_MODE_ENV} from '../lambda/inbound_federation';
+import {
+  MODERATED_CHANNELS_MODE_ENV,
+  TWITCH_CLIENT_ID_ENV,
+} from '../lambda/inbound_federation';
 import {RULES_INDEX, USER_INDEX} from '../lambda/teams_items';
 import {TEAMS_TABLE_ENV} from '../lambda/teams_table';
 
@@ -59,6 +62,11 @@ export interface SignInTriggersProps {
   readonly userPool: UserPool;
   /** The teams table. */
   readonly teams: ITable;
+  /**
+   * Our Twitch app's client ID, which the inbound federation trigger sends
+   * with the user's token. Not a secret.
+   */
+  readonly twitchClientId: string;
 }
 
 /** The sign-in triggers, their allowlist table and their logs. */
@@ -99,6 +107,7 @@ export class SignInTriggers extends Construct {
       {
         [TEAMS_TABLE_ENV]: props.teams.tableName,
         [MODERATED_CHANNELS_MODE_ENV]: MODERATED_CHANNELS_MODE,
+        [TWITCH_CLIENT_ID_ENV]: props.twitchClientId,
       },
       [
         // The rules, for the channels they name.

@@ -154,6 +154,8 @@ export class UserPoolStack extends NestedStack {
     this.triggers = new SignInTriggers(this, 'SignInTriggers', {
       userPool: this.userPool,
       teams: this.teams.table,
+      // Resolved at deploy like the provider's, so it isn't in the template.
+      twitchClientId: twitchOAuth('clientId').unsafeUnwrap(),
     });
   }
 
